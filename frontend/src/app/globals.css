@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  --sv-bg: #f4f6f9;
+  --sv-surface: #ffffff;
+  --sv-ink: #111418;
+  --sv-muted: #5b626e;
+  --sv-accent: #1e3246;
+  --sv-slate: #35506b;
+  --sv-crimson: #a12335;
+  --sv-tape: #f2cc38;
+  --sv-border: #cfd6e0;
+}
+
+body {
+  font-family: "Outfit", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  background-color: var(--sv-bg);
+  color: var(--sv-ink);
+  background-image: radial-gradient(#d5dde8 0.75px, transparent 0.75px);
+  background-size: 18px 18px;
+}
+
+.font-display {
+  font-family: "Bodoni Moda", Georgia, "Times New Roman", serif;
+}
+
+.font-mono-tech {
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Tailor ruler tick divider pattern */
+.ruler-divider {
+  height: 10px;
+  width: 100%;
+  background-image: repeating-linear-gradient(
+    to right,
+    #111418 0px,
+    #111418 1px,
+    transparent 1px,
+    transparent 12px
+  );
+  background-size: 100% 5px;
+  background-repeat: repeat-x;
+  background-position: bottom;
+  position: relative;
+  opacity: 0.22;
+}
+
+.ruler-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    to right,
+    #111418 0px,
+    #111418 1.5px,
+    transparent 1.5px,
+    transparent 60px
+  );
+  background-size: 100% 9px;
+  background-repeat: repeat-x;
+  background-position: bottom;
+}
+
+/* Clean dark-shadowed stitched atelier card */
+.stitch-card {
+  background-color: #ffffff;
+  border: 1px dashed #c4cdd9;
+  box-shadow:
+    0 14px 32px -12px rgba(17, 20, 24, 0.14),
+    0 4px 10px -4px rgba(17, 20, 24, 0.06);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.stitch-card:hover {
+  border-color: #111418;
+  box-shadow:
+    0 20px 40px -12px rgba(17, 20, 24, 0.2),
+    0 6px 14px -4px rgba(17, 20, 24, 0.1);
+}
+
+.shadow-atelier {
+  box-shadow:
+    0 16px 36px -12px rgba(17, 20, 24, 0.16),
+    0 4px 12px -4px rgba(17, 20, 24, 0.08);
+}
+
+@keyframes gentleFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.float-slow {
+  animation: gentleFloat 6s ease-in-out infinite;
+}
+
+/* Native <dialog> modal best practices */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: 1px dashed #111418;
+  border-radius: 1rem;
+  padding: 0;
+  background: var(--sv-surface);
+  color: var(--sv-ink);
+  box-shadow: 0 28px 60px -14px rgba(17, 20, 24, 0.38);
+  max-width: min(92vw, 44rem);
+  width: 100%;
+  max-height: 90vh;
+}
+
+dialog::backdrop {
+  background-color: rgba(17, 20, 24, 0.6);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive data table wrapper with sticky headers */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.table-wrapper thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: var(--sv-crimson);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sv-slate);
+  outline-offset: 2px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .stitch-card {
+    box-shadow: none !important;
+  }
+}

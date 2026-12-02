@@ -1,0 +1,195 @@
+from datetime import datetime, timezone
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.core.constants import get_stage_index
+from app.core.database import get_db
+from app.core.security import require_roles
+from app.models.models import Order, OrderGarment, StageLog, User
+from app.schemas.schemas import StageUpdateInput
+from app.services.audit import log_audit
+from app.services.notifications import dispatch_notification_task
+
+router = APIRouter(prefix="/api/garments", tags=["Garments"])
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+@router.get("")
+def list_garments(
+    stage: str = Query(default=""),
+    tailorId: str = Query(default=""),
+    delayed: bool = Query(default=False),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    db: Session = Depends(get_db),
+):
+    query = (
+        db.query(OrderGarment)
+        .join(Order)
+        .filter(
+            OrderGarment.is_archived == False,  # noqa: E712
+            Order.is_archived == False,  # noqa: E712
+            Order.status != "CANCELLED",
+        )
+    )
+    if current_user.role == "TAILOR":
+        query = query.filter(OrderGarment.assigned_tailor_id == current_user.id)
+    elif tailorId.strip():
+        query = query.filter(OrderGarment.assigned_tailor_id == tailorId.strip())
+
+    if stage.strip():
+        query = query.filter(OrderGarment.stage == stage.strip())
+
+    garments = query.order_by(OrderGarment.due_date.asc()).all()
+    now = datetime.now(timezone.utc)
+    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+
+    results = []
+    for g in garments:
+        is_delayed = g.stage != "DELIVERED" and _as_utc(g.due_date) < today_start
+        if delayed and not is_delayed:
+            continue
+        results.append(
+            {
+                "id": g.id,
+                "garmentCode": g.garment_code,
+                "garmentType": g.garment_type,
+                "title": g.title,
+                "stage": g.stage,
+                "dueDate": g.due_date.isoformat(),
+                "isDelayed": is_delayed,
+                "hasIssue": g.has_issue,
+                "issueNote": g.issue_note,
+                "reworkCount": g.rework_count,
+                "designNotes": g.design_notes,
+                "measurementSnapshotJson": g.measurement_snapshot_json,
+                "assignedTailor": {"id": g.assigned_tailor.id, "name": g.assigned_tailor.name}
+                if g.assigned_tailor
+                else None,
+                "order": {
+                    "id": g.order.id,
+                    "orderNumber": g.order.order_number,
+                    "priority": g.order.priority,
+                    "customerName": g.order.customer.name,
+                    "customerPhone": g.order.customer.phone,
+                },
+            }
+        )
+    return {"garments": results}
+
+
+@router.patch("/{garment_id}/stage")
+def update_garment_stage(
+    garment_id: str,
+    payload: StageUpdateInput,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    db: Session = Depends(get_db),
+):
+    garment = (
+        db.query(OrderGarment)
+        .filter(OrderGarment.id == garment_id, OrderGarment.is_archived == False)  # noqa: E712
+        .first()
+    )
+    if not garment:
+        raise HTTPException(status_code=404, detail="Garment not found")
+
+    if current_user.role == "TAILOR" and garment.assigned_tailor_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Tailors can only update garments assigned to them")
+
+    if current_user.role == "TAILOR" and payload.toStage == "DELIVERED":
+        raise HTTPException(status_code=403, detail="Only Manager or Owner can mark a garment Delivered")
+
+    from_idx = get_stage_index(garment.stage)
+    to_idx = get_stage_index(payload.toStage)
+    is_rework = to_idx < from_idx
+
+    if is_rework and (not payload.reworkReason or len(payload.reworkReason.strip()) < 3):
+        raise HTTPException(
+            status_code=400,
+            detail="Rework requires a clear reason when moving a garment back a stage",
+        )
+
+    if payload.hasIssue and (not payload.issueNote or len(payload.issueNote.strip()) < 3):
+        raise HTTPException(status_code=400, detail="Please describe the issue when flagging a garment")
+
+    prev_stage = garment.stage
+    garment.stage = payload.toStage
+    if payload.hasIssue is not None:
+        garment.has_issue = payload.hasIssue
+        garment.issue_note = None if not payload.hasIssue else (payload.issueNote or garment.issue_note)
+    elif payload.issueNote is not None:
+        garment.issue_note = payload.issueNote
+
+    if is_rework:
+        garment.rework_count += 1
+
+    db.add(
+        StageLog(
+            garment_id=garment.id,
+            from_stage=prev_stage,
+            to_stage=payload.toStage,
+            changed_by_id=current_user.id,
+            notes=payload.notes.strip() if payload.notes else None,
+            is_rework=is_rework,
+            rework_reason=payload.reworkReason.strip() if is_rework and payload.reworkReason else None,
+        )
+    )
+
+    siblings = [g for g in garment.order.garments if not g.is_archived]
+    if all(s.stage == "DELIVERED" for s in siblings):
+        garment.order.status = "DELIVERED"
+    elif all(s.stage in ("READY", "DELIVERED") for s in siblings):
+        garment.order.status = "READY"
+    else:
+        garment.order.status = "IN_PROGRESS"
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="GARMENT_REWORK" if is_rework else "GARMENT_STAGE_UPDATE",
+        entity_type="OrderGarment",
+        entity_id=garment.id,
+        summary=f"{garment.garment_code}: {prev_stage} -> {payload.toStage}",
+        before={"stage": prev_stage},
+        after={"stage": payload.toStage, "isRework": is_rework, "reworkReason": payload.reworkReason},
+    )
+    db.commit()
+
+    if payload.toStage == "READY":
+        background_tasks.add_task(
+            dispatch_notification_task,
+            "WHATSAPP",
+            garment.order.customer.phone,
+            "GARMENT_READY",
+            f"Namaste {garment.order.customer.name}, your garment '{garment.title}' (Order {garment.order.order_number}) is READY at Fashion Villa!",
+        )
+
+    return {"garment": {"id": garment.id, "stage": garment.stage, "orderStatus": garment.order.status}}
+
+
+@router.patch("/{garment_id}/assign")
+def assign_tailor(
+    garment_id: str,
+    body: dict,
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
+    db: Session = Depends(get_db),
+):
+    garment = db.query(OrderGarment).filter(OrderGarment.id == garment_id).first()
+    if not garment:
+        raise HTTPException(status_code=404, detail="Garment not found")
+    garment.assigned_tailor_id = body.get("assignedTailorId") or None
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="ASSIGN_TAILOR",
+        entity_type="OrderGarment",
+        entity_id=garment.id,
+        summary=f"Updated tailor assignment for {garment.garment_code}",
+    )
+    db.commit()
+    return {"id": garment.id, "assignedTailorId": garment.assigned_tailor_id}

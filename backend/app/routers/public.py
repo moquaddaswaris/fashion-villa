@@ -1,0 +1,149 @@
+import re
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.core.constants import MEASUREMENT_TEMPLATES, STAGE_META, compute_ledger_summary
+from app.core.database import get_db
+from app.models.models import Appointment, Customer, Enquiry, Order, ShopSettings
+from app.schemas.schemas import PublicAppointmentCreate, PublicEnquiryCreate
+from app.services.notifications import dispatch_notification_task
+
+router = APIRouter(prefix="/api/public", tags=["Public"])
+
+
+@router.get("/info")
+def get_public_info(db: Session = Depends(get_db)):
+    shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+    return {
+        "shop": {
+            "shopName": shop.shop_name if shop else "Fashion Villa",
+            "brandName": shop.brand_name if shop else "StitchVilla",
+            "tagline": shop.tagline if shop else "Bespoke Tailoring & Custom Craftsmanship",
+            "phone": shop.phone if shop else "+91 98765 43210",
+            "whatsapp": shop.whatsapp if shop else "+91 98765 43210",
+            "email": shop.email if shop else "atelier@fashionvilla.in",
+            "address": shop.address if shop else "14 Heritage Market, Civil Lines, Jaipur",
+            "hoursJson": shop.hours_json if shop else '{"monSat":"10:00 AM - 8:30 PM","sun":"11:00 AM - 5:00 PM"}',
+        },
+        "services": [
+            {
+                "garmentType": t["garmentType"],
+                "en": t["en"],
+                "hi": t["hi"],
+                "startingAt": t["defaultPrice"],
+            }
+            for t in MEASUREMENT_TEMPLATES
+            if t["garmentType"] != "CUSTOM"
+        ],
+    }
+
+
+@router.post("/appointments", status_code=201)
+def create_public_appointment(
+    payload: PublicAppointmentCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    phone = payload.phone.strip()
+    existing_customer = (
+        db.query(Customer).filter(Customer.phone == phone, Customer.is_archived == False).first()  # noqa: E712
+    )
+    appt = Appointment(
+        customer_name=payload.customerName.strip(),
+        phone=phone,
+        email=payload.email.strip() if payload.email else None,
+        preferred_date=payload.preferredDate,
+        preferred_slot=payload.preferredSlot,
+        service_type=payload.serviceType,
+        notes=payload.notes.strip() if payload.notes else None,
+        linked_customer_id=existing_customer.id if existing_customer else None,
+    )
+    db.add(appt)
+    db.commit()
+    db.refresh(appt)
+
+    background_tasks.add_task(
+        dispatch_notification_task,
+        "WHATSAPP",
+        phone,
+        "APPOINTMENT_REQUESTED",
+        f"Namaste {appt.customer_name}, Fashion Villa received your appointment request for {appt.preferred_date} ({appt.preferred_slot}).",
+    )
+
+    return {"id": appt.id, "message": "Appointment request received by Fashion Villa"}
+
+
+@router.post("/enquiries", status_code=201)
+def create_public_enquiry(
+    payload: PublicEnquiryCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    phone = payload.phone.strip()
+    existing_customer = (
+        db.query(Customer).filter(Customer.phone == phone, Customer.is_archived == False).first()  # noqa: E712
+    )
+    enq = Enquiry(
+        name=payload.name.strip(),
+        phone=phone,
+        email=payload.email.strip() if payload.email else None,
+        subject=payload.subject.strip(),
+        message=payload.message.strip(),
+        linked_customer_id=existing_customer.id if existing_customer else None,
+    )
+    db.add(enq)
+    db.commit()
+    db.refresh(enq)
+
+    background_tasks.add_task(
+        dispatch_notification_task,
+        "SMS",
+        phone,
+        "ENQUIRY_RECEIVED",
+        f"Thank you {enq.name} for contacting Fashion Villa. Our desk will reply shortly.",
+    )
+
+    return {"id": enq.id, "message": "Enquiry sent to Fashion Villa desk"}
+
+
+@router.get("/track/{order_number}")
+def track_order(
+    order_number: str,
+    phoneLast4: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    normalized = order_number.strip().upper()
+    order = db.query(Order).filter(Order.order_number == normalized, Order.is_archived == False).first()  # noqa: E712
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    digits = re.sub(r"\D", "", order.customer.phone)
+    if not phoneLast4.strip() or not digits.endswith(phoneLast4.strip()):
+        raise HTTPException(
+            status_code=403,
+            detail="Enter the last 4 digits of the registered mobile number to view order status",
+        )
+
+    ledger = compute_ledger_summary(order.total_amount, order.payments)
+    return {
+        "orderNumber": order.order_number,
+        "customerName": order.customer.name,
+        "status": order.status,
+        "dueDate": order.due_date.isoformat(),
+        "totalAmount": order.total_amount,
+        "netPaid": ledger["netPaid"],
+        "balanceDue": ledger["balanceDue"],
+        "garments": [
+            {
+                "garmentCode": g.garment_code,
+                "garmentType": g.garment_type,
+                "title": g.title,
+                "stage": g.stage,
+                "stageLabel": STAGE_META.get(g.stage, {"en": g.stage, "hi": g.stage, "order": 1}),
+                "dueDate": g.due_date.isoformat(),
+                "hasIssue": g.has_issue,
+            }
+            for g in order.garments
+            if not g.is_archived
+        ],
+    }
