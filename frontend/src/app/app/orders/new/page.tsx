@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
@@ -477,7 +478,7 @@ function NewOrderInner() {
 
 export default function NewOrderPage() {
   return (
-    <Suspense fallback={<AppShell><p className="text-sm text-[#5B626E]">Loading order builder…</p></AppShell>}>
+    <Suspense fallback={<AppShell><FashionVillaLoader label="Loading order builder…" /></AppShell>}>
       <NewOrderInner />
     </Suspense>
   );

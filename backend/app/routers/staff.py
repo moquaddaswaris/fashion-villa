@@ -130,6 +130,14 @@ def update_staff(
     if not user:
         raise HTTPException(status_code=404, detail="Staff member not found")
 
+    if "name" in body and str(body["name"]).strip():
+        user.name = str(body["name"]).strip()
+    if "phone" in body and str(body["phone"]).strip():
+        user.phone = str(body["phone"]).strip()
+    if "email" in body:
+        user.email = str(body["email"]).strip().lower() or None
+    if "password" in body and len(str(body["password"])) >= 6:
+        user.password_hash = hash_password(str(body["password"]))
     if user.role != "OWNER":
         if body.get("role") in ("MANAGER", "TAILOR"):
             user.role = body["role"]

@@ -94,7 +94,7 @@ def create_catalogue_item(
 
 
 @router.patch("/api/catalogue/{item_id}")
-def toggle_featured_catalogue(
+def update_catalogue_item_json(
     item_id: str,
     body: dict,
     current_user: User = Depends(require_roles("OWNER", "MANAGER")),
@@ -103,10 +103,20 @@ def toggle_featured_catalogue(
     item = db.query(CatalogueItem).filter(CatalogueItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Catalogue item not found")
+    if "title" in body and str(body["title"]).strip():
+        item.title = str(body["title"]).strip()
+    if "category" in body and str(body["category"]).strip():
+        item.category = str(body["category"]).strip().upper()
+    if "description" in body:
+        item.description = str(body["description"]).strip()
+    if "fabricSuggestion" in body:
+        item.fabric_suggestion = str(body["fabricSuggestion"]).strip() or None
     if "isFeatured" in body:
         item.is_featured = bool(body["isFeatured"])
     if "startingPrice" in body:
         item.starting_price = float(body["startingPrice"])
+    if "turnaroundDays" in body:
+        item.turnaround_days = int(body["turnaroundDays"])
     log_audit(
         db,
         actor_id=current_user.id,
@@ -117,6 +127,48 @@ def toggle_featured_catalogue(
         summary=f"Updated catalogue item '{item.title}'",
     )
     db.commit()
+    return {"item": _serialize_item(item)}
+
+
+@router.put("/api/catalogue/{item_id}")
+def update_catalogue_item_form(
+    item_id: str,
+    title: str = Form(...),
+    category: str = Form(...),
+    description: str = Form(...),
+    fabricSuggestion: str = Form(default=""),
+    startingPrice: float = Form(default=1200.0),
+    turnaroundDays: int = Form(default=6),
+    isFeatured: bool = Form(default=True),
+    image: UploadFile | None = File(default=None),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
+    db: Session = Depends(get_db),
+):
+    item = db.query(CatalogueItem).filter(CatalogueItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Catalogue item not found")
+
+    item.title = title.strip()
+    item.category = category.strip().upper()
+    item.description = description.strip()
+    item.fabric_suggestion = fabricSuggestion.strip() or None
+    item.starting_price = startingPrice
+    item.turnaround_days = turnaroundDays
+    item.is_featured = isFeatured
+    if image and image.filename:
+        item.image_url = save_upload_file(image, folder="catalogue")
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="UPDATE_CATALOGUE_ITEM",
+        entity_type="CatalogueItem",
+        entity_id=item.id,
+        summary=f"Edited catalogue style '{item.title}' ({item.category})",
+    )
+    db.commit()
+    db.refresh(item)
     return {"item": _serialize_item(item)}
 
 

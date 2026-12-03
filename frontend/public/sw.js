@@ -1,9 +1,9 @@
-const CACHE_NAME = "stitchvilla-pwa-v1";
+const CACHE_NAME = "stitchvilla-pwa-v3";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/login", "/icon.svg"]))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/login", "/favicon.ico", "/icon-192.png"]))
   );
 });
 

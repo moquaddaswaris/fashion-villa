@@ -14,9 +14,20 @@ export function formatINR(amount: number): string {
 
 export function formatDate(iso: string): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-IN", {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+}
+
+export function safeJsonParse<T = Record<string, any>>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
 }

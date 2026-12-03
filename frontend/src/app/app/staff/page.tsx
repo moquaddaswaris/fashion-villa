@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { CheckCircle2, Pencil, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
@@ -17,20 +17,54 @@ import { ModalDialog } from "@/components/ui/dialog";
 export default function StaffPage() {
   const { user, lang, notify } = useAuth();
   const qc = useQueryClient();
-  const [openAdd, setOpenAdd] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<any>(null);
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("stitch123");
   const [role, setRole] = useState<"TAILOR" | "MANAGER">("TAILOR");
   const [specialty, setSpecialty] = useState("");
   const [payModel, setPayModel] = useState<"SALARY" | "PIECE_RATE" | "BOTH">("BOTH");
   const [monthlySalary, setMonthlySalary] = useState("12000");
   const [defaultPieceRate, setDefaultPieceRate] = useState("350");
+  const [isActive, setIsActive] = useState(true);
 
   const { data } = useQuery({
     queryKey: ["staff-list"],
     queryFn: () => apiRequest<{ staff: any[] }>("/api/staff"),
   });
+
+  const openCreate = () => {
+    setEditingStaff(null);
+    setName("");
+    setPhone("");
+    setEmail("");
+    setPassword("stitch123");
+    setRole("TAILOR");
+    setSpecialty("");
+    setPayModel("BOTH");
+    setMonthlySalary("12000");
+    setDefaultPieceRate("350");
+    setIsActive(true);
+    setModalOpen(true);
+  };
+
+  const openEdit = (s: any) => {
+    setEditingStaff(s);
+    setName(s.name || "");
+    setPhone(s.phone || "");
+    setEmail(s.email || "");
+    setPassword("");
+    setRole(s.role === "MANAGER" ? "MANAGER" : "TAILOR");
+    setSpecialty(s.specialty || "");
+    setPayModel((s.payModel as any) || "BOTH");
+    setMonthlySalary(String(s.monthlySalary ?? 0));
+    setDefaultPieceRate(String(s.defaultPieceRate ?? 0));
+    setIsActive(Boolean(s.isActive));
+    setModalOpen(true);
+  };
 
   const markAttendance = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -44,13 +78,30 @@ export default function StaffPage() {
     },
   });
 
-  const createStaff = useMutation({
-    mutationFn: () =>
-      apiRequest("/api/staff", {
+  const saveStaff = useMutation({
+    mutationFn: () => {
+      if (editingStaff) {
+        return apiRequest(`/api/staff/${editingStaff.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name,
+            phone,
+            email,
+            ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
+            ...(editingStaff.role !== "OWNER" ? { role, isActive } : {}),
+            specialty,
+            payModel,
+            monthlySalary: Number(monthlySalary || 0),
+            defaultPieceRate: Number(defaultPieceRate || 0),
+          }),
+        });
+      }
+      return apiRequest("/api/staff", {
         method: "POST",
         body: JSON.stringify({
           name,
           phone,
+          email: email || undefined,
           password,
           role,
           specialty,
@@ -58,13 +109,12 @@ export default function StaffPage() {
           monthlySalary: Number(monthlySalary || 0),
           defaultPieceRate: Number(defaultPieceRate || 0),
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["staff-list"] });
-      setOpenAdd(false);
-      setName("");
-      setPhone("");
-      notify("Staff account created");
+      setModalOpen(false);
+      notify(editingStaff ? "Staff profile updated" : "Staff account created");
     },
     onError: (err: Error) => notify(err.message, "error"),
   });
@@ -76,11 +126,11 @@ export default function StaffPage() {
           <div>
             <h1 className="font-display text-3xl font-bold">{tr("staff", lang)}</h1>
             <p className="text-sm text-[#5B626E]">
-              Individual logins, attendance, salary & piece-rate compensation tracking
+              Individual logins, attendance, salary &amp; piece-rate compensation tracking
             </p>
           </div>
           {user?.role === "OWNER" && (
-            <Button variant="accent" onClick={() => setOpenAdd(true)}>
+            <Button variant="accent" onClick={openCreate}>
               <UserPlus className="h-4 w-4" /> Add Staff Account
             </Button>
           )}
@@ -88,31 +138,39 @@ export default function StaffPage() {
 
         <div className="grid gap-4 md:grid-cols-2">
           {(data?.staff || []).map((s) => (
-            <Card key={s.id}>
+            <Card key={s.id} className={!s.isActive ? "opacity-60" : ""}>
               <CardContent className="p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-lg font-bold">{s.name}</h3>
                       <Badge tone="accent">{s.role}</Badge>
+                      {!s.isActive && <Badge tone="danger">Inactive</Badge>}
                     </div>
                     <p className="text-xs text-[#5B626E]">
-                      {s.phone} • {s.specialty || "General"}
+                      {s.phone} {s.email ? `• ${s.email}` : ""} • {s.specialty || "General"}
                     </p>
                   </div>
-                  {s.todayAttendance ? (
-                    <Badge tone="success">
-                      <CheckCircle2 className="h-3 w-3" /> {s.todayAttendance.status}
-                    </Badge>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => markAttendance.mutate({ id: s.id, status: "PRESENT" })}
-                    >
-                      Mark Present
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {user?.role === "OWNER" && (
+                      <Button size="sm" variant="outline" onClick={() => openEdit(s)}>
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </Button>
+                    )}
+                    {s.todayAttendance ? (
+                      <Badge tone="success">
+                        <CheckCircle2 className="h-3 w-3" /> {s.todayAttendance.status}
+                      </Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => markAttendance.mutate({ id: s.id, status: "PRESENT" })}
+                      >
+                        Mark Present
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F4F6F9] p-3 text-center text-xs">
@@ -141,11 +199,15 @@ export default function StaffPage() {
         </div>
       </div>
 
-      <ModalDialog open={openAdd} onClose={() => setOpenAdd(false)} title="Create Staff Account">
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingStaff ? `Edit Staff: ${editingStaff.name}` : "Create Staff Account"}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            createStaff.mutate();
+            saveStaff.mutate();
           }}
           className="space-y-4"
         >
@@ -161,18 +223,31 @@ export default function StaffPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium">Role</label>
-              <Select value={role} onChange={(e) => setRole(e.target.value as any)}>
-                <option value="TAILOR">Tailor</option>
-                <option value="MANAGER">Manager / Receptionist</option>
-              </Select>
+              <label className="mb-1 block text-xs font-medium">Email</label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">Initial Password</label>
-              <Input value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <label className="mb-1 block text-xs font-medium">
+                {editingStaff ? "Reset Password (Optional)" : "Initial Password *"}
+              </label>
+              <Input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required={!editingStaff}
+                placeholder={editingStaff ? "Leave blank to keep existing" : ""}
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
+            {(!editingStaff || editingStaff.role !== "OWNER") && (
+              <div>
+                <label className="mb-1 block text-xs font-medium">Role</label>
+                <Select value={role} onChange={(e) => setRole(e.target.value as any)}>
+                  <option value="TAILOR">Tailor</option>
+                  <option value="MANAGER">Manager</option>
+                </Select>
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-medium">Pay Model</label>
               <Select value={payModel} onChange={(e) => setPayModel(e.target.value as any)}>
@@ -185,18 +260,28 @@ export default function StaffPage() {
               <label className="mb-1 block text-xs font-medium">Monthly Salary (₹)</label>
               <Input type="number" value={monthlySalary} onChange={(e) => setMonthlySalary(e.target.value)} />
             </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Default Piece Rate (₹)</label>
               <Input type="number" value={defaultPieceRate} onChange={(e) => setDefaultPieceRate(e.target.value)} />
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Specialty</label>
+              <Input value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="e.g. Blazers & Trousers" />
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">Specialty</label>
-            <Input value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="e.g. Shirts & Sherwanis" />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setOpenAdd(false)}>Cancel</Button>
-            <Button type="submit" variant="accent">Create Staff</Button>
+          {editingStaff && editingStaff.role !== "OWNER" && (
+            <label className="inline-flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-4 w-4 accent-[#1E3246]" />
+              Account Active (can sign in)
+            </label>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="accent" disabled={saveStaff.isPending}>
+              {editingStaff ? "Save Changes" : "Create Staff"}
+            </Button>
           </div>
         </form>
       </ModalDialog>

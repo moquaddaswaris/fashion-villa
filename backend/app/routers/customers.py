@@ -20,6 +20,7 @@ def _serialize_customer(c: Customer) -> dict:
         "customerCode": c.customer_code,
         "name": c.name,
         "phone": c.phone,
+        "email": c.email,
         "alternatePhone": c.alternate_phone,
         "address": c.address,
         "notes": c.notes,
@@ -67,6 +68,7 @@ def create_customer(
         customer_code=generate_next_customer_code(db),
         name=payload.name.strip(),
         phone=phone,
+        email=payload.email.strip().lower() if payload.email else None,
         alternate_phone=payload.alternatePhone.strip() if payload.alternatePhone else None,
         address=payload.address.strip() if payload.address else None,
         notes=payload.notes.strip() if payload.notes else None,
@@ -164,6 +166,8 @@ def update_customer(
         c.name = payload.name.strip()
     if payload.phone is not None:
         c.phone = payload.phone.strip()
+    if payload.email is not None:
+        c.email = payload.email.strip().lower() or None
     if payload.alternatePhone is not None:
         c.alternate_phone = payload.alternatePhone.strip() or None
     if payload.address is not None:

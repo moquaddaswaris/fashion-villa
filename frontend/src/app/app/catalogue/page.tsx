@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, BookOpen, Plus, Star } from "lucide-react";
+import { Archive, BookOpen, Pencil, Plus, Star } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -14,17 +15,26 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/dialog";
 
+const CATEGORY_OPTIONS = [
+  { value: "SHIRT", label: "Shirt" },
+  { value: "TROUSERS", label: "Pants / Trousers" },
+  { value: "BLAZER", label: "Blazer / Sport Coat" },
+  { value: "SUIT", label: "2-Piece / 3-Piece Suit" },
+  { value: "KURTA", label: "Kurta / Ethnic" },
+];
+
 export default function CatalogueManagerPage() {
   const { lang, notify } = useAuth();
   const qc = useQueryClient();
 
-  const [openAdd, setOpenAdd] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("SUIT");
+  const [category, setCategory] = useState("SHIRT");
   const [description, setDescription] = useState("");
   const [fabricSuggestion, setFabricSuggestion] = useState("");
-  const [startingPrice, setStartingPrice] = useState("1500");
-  const [turnaroundDays, setTurnaroundDays] = useState("6");
+  const [startingPrice, setStartingPrice] = useState("1200");
+  const [turnaroundDays, setTurnaroundDays] = useState("5");
   const [isFeatured, setIsFeatured] = useState(true);
   const [image, setImage] = useState<File | null>(null);
 
@@ -33,7 +43,33 @@ export default function CatalogueManagerPage() {
     queryFn: () => apiRequest<{ items: any[] }>("/api/catalogue"),
   });
 
-  const createMutation = useMutation({
+  const openCreate = () => {
+    setEditingId(null);
+    setTitle("");
+    setCategory("SHIRT");
+    setDescription("");
+    setFabricSuggestion("");
+    setStartingPrice("1200");
+    setTurnaroundDays("5");
+    setIsFeatured(true);
+    setImage(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (item: any) => {
+    setEditingId(item.id);
+    setTitle(item.title || "");
+    setCategory(item.category || "SHIRT");
+    setDescription(item.description || "");
+    setFabricSuggestion(item.fabricSuggestion || "");
+    setStartingPrice(String(item.startingPrice ?? 1200));
+    setTurnaroundDays(String(item.turnaroundDays ?? 5));
+    setIsFeatured(Boolean(item.isFeatured));
+    setImage(null);
+    setModalOpen(true);
+  };
+
+  const saveMutation = useMutation({
     mutationFn: () => {
       const fd = new FormData();
       fd.append("title", title);
@@ -44,17 +80,16 @@ export default function CatalogueManagerPage() {
       fd.append("turnaroundDays", turnaroundDays);
       fd.append("isFeatured", String(isFeatured));
       if (image) fd.append("image", image);
+      if (editingId) {
+        return apiRequest(`/api/catalogue/${editingId}`, { method: "PUT", body: fd });
+      }
       return apiRequest("/api/catalogue", { method: "POST", body: fd });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["staff-catalogue"] });
       qc.invalidateQueries({ queryKey: ["public-catalogue"] });
-      setOpenAdd(false);
-      setTitle("");
-      setDescription("");
-      setFabricSuggestion("");
-      setImage(null);
-      notify("Catalogue style published to Fashion Villa website!");
+      setModalOpen(false);
+      notify(editingId ? "Catalogue style updated!" : "Catalogue style published to Fashion Villa!");
     },
     onError: (err: Error) => notify(err.message, "error"),
   });
@@ -87,26 +122,33 @@ export default function CatalogueManagerPage() {
           <div>
             <h1 className="font-display text-3xl font-bold">{tr("catalogue", lang)}</h1>
             <p className="text-sm text-[#5B626E]">
-              Add bespoke garment styles &amp; lookbook entries shown directly on Fashion Villa’s public site
+              Manage shirts, pants, blazers, suits &amp; ethnic lookbook styles shown on the public website
             </p>
           </div>
-          <Button onClick={() => setOpenAdd(true)}>
+          <Button onClick={openCreate}>
             <Plus className="h-4 w-4" /> Add Catalogue Style
           </Button>
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-[#5B626E]">Loading catalogue…</p>
+          <FashionVillaLoader label="Loading catalogue…" />
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {(data?.items || []).map((item) => (
               <Card key={item.id} className="overflow-hidden flex flex-col justify-between">
                 <div>
                   {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.title} className="h-48 w-full object-cover border-b border-dashed border-[#CFD6E0]" />
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="h-48 w-full object-cover border-b border-dashed border-[#CFD6E0]"
+                    />
                   ) : (
-                    <div className="flex h-36 items-center justify-center border-b border-dashed border-[#CFD6E0] bg-[#F4F6F9]">
-                      <BookOpen className="h-8 w-8 text-[#9BA6B5]" />
+                    <div className="flex h-36 flex-col items-center justify-center gap-1.5 border-b border-dashed border-[#CFD6E0] bg-[#F4F6F9]">
+                      <BookOpen className="h-7 w-7 text-[#35506B]" />
+                      <span className="font-mono-tech text-[10px] uppercase tracking-widest text-[#5B626E]">
+                        {item.category}
+                      </span>
                     </div>
                   )}
                   <div className="p-5 space-y-2">
@@ -127,13 +169,18 @@ export default function CatalogueManagerPage() {
                 </div>
 
                 <CardContent className="pt-0 flex items-center justify-between gap-2 border-t border-dashed border-[#E1E7EF] mt-2 pt-3">
-                  <Button
-                    size="sm"
-                    variant={item.isFeatured ? "accent" : "outline"}
-                    onClick={() => toggleFeatured.mutate({ id: item.id, next: !item.isFeatured })}
-                  >
-                    <Star className="h-3.5 w-3.5" /> {item.isFeatured ? "Featured" : "Standard"}
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={item.isFeatured ? "accent" : "outline"}
+                      onClick={() => toggleFeatured.mutate({ id: item.id, next: !item.isFeatured })}
+                    >
+                      <Star className="h-3.5 w-3.5" /> {item.isFeatured ? "Featured" : "Standard"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => openEdit(item)}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </Button>
+                  </div>
                   <Button size="sm" variant="ghost" onClick={() => archiveMutation.mutate(item.id)} title="Archive">
                     <Archive className="h-4 w-4 text-[#A12335]" />
                   </Button>
@@ -144,28 +191,36 @@ export default function CatalogueManagerPage() {
         )}
       </div>
 
-      <ModalDialog open={openAdd} onClose={() => setOpenAdd(false)} title="Add New Catalogue Style">
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? "Edit Catalogue Style" : "Add New Catalogue Style"}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            createMutation.mutate();
+            saveMutation.mutate();
           }}
           className="space-y-4"
         >
           <div>
             <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">Style Title *</label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Double-Breasted Chalk Stripe Suit" required />
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Double-Breasted Chalk Stripe Blazer"
+              required
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">Category</label>
               <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="SUIT">Suit / Blazer</option>
-                <option value="BLOUSE">Bridal Blouse</option>
-                <option value="LEHENGA">Lehenga</option>
-                <option value="KURTA">Kurta / Ethnic</option>
-                <option value="SHIRT">Shirt</option>
-                <option value="SALWAR">Salwar Suit</option>
+                {CATEGORY_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
               </Select>
             </div>
             <div>
@@ -179,14 +234,21 @@ export default function CatalogueManagerPage() {
           </div>
           <div>
             <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">Description *</label>
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Lapel style, silhouette, stitching details…" required />
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Lapel style, silhouette, stitching details…"
+              required
+            />
           </div>
           <div>
             <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">Recommended Customer Fabric</label>
-            <Input value={fabricSuggestion} onChange={(e) => setFabricSuggestion(e.target.value)} placeholder="e.g. 3.5m Italian Merino Wool" />
+            <Input value={fabricSuggestion} onChange={(e) => setFabricSuggestion(e.target.value)} placeholder="e.g. 2.1m Wool Hopsack" />
           </div>
           <div>
-            <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">Lookbook Photo</label>
+            <label className="font-mono-tech mb-1 block text-xs uppercase text-[#5B626E]">
+              {editingId ? "Replace Lookbook Photo (Optional)" : "Lookbook Photo"}
+            </label>
             <input type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] || null)} className="text-sm" />
           </div>
           <label className="inline-flex items-center gap-2 text-sm">
@@ -194,9 +256,9 @@ export default function CatalogueManagerPage() {
             Feature on top of Public Catalogue
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setOpenAdd(false)}>Cancel</Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Publishing…" : "Publish to Catalogue"}
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? "Saving…" : editingId ? "Save Changes" : "Publish to Catalogue"}
             </Button>
           </div>
         </form>

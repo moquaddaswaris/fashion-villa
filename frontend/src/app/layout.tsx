@@ -8,8 +8,12 @@ export const metadata: Metadata = {
     "Bespoke tailoring atelier & StitchVilla management system for customers, measurements, fabric custody, stitching workflow, and billing.",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/icon-192.png?v=3", type: "image/png", sizes: "192x192" },
+      { url: "/favicon.ico?v=3", sizes: "any" },
+    ],
+    shortcut: "/favicon.ico?v=3",
+    apple: "/apple-icon.png?v=3",
   },
 };
 

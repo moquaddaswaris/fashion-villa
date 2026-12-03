@@ -1,3 +1,5 @@
+import smtplib
+from email.message import EmailMessage
 import httpx
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -5,40 +7,63 @@ from app.core.database import SessionLocal
 from app.models.models import NotificationLog
 
 
-def dispatch_notification_task(channel: str, recipient: str, event_type: str, message: str) -> None:
-    """FastAPI BackgroundTasks worker for WhatsApp Business API, Email, or SMS.
-    Logs every notification to notification_logs so staff can audit sent/sandbox messages.
-    Ready to migrate to Celery + Redis when volume grows.
+def dispatch_email_task(
+    recipient_email: str | None,
+    event_type: str,
+    subject: str,
+    body: str,
+) -> None:
+    """FastAPI BackgroundTasks worker for transactional Email notifications only.
+    Uses SMTP (TLS) when SMTP_HOST + SMTP_USER are configured, or EMAIL_API_KEY (Resend),
+    and always logs delivery status to notification_logs.
     """
-    status = "QUEUED_SANDBOX"
+    target = (recipient_email or "").strip()
+    if not target:
+        return
 
-    if channel == "WHATSAPP" and settings.whatsapp_api_token and settings.whatsapp_phone_number_id:
+    status = "LOGGED_DEV"
+
+    if settings.smtp_host and settings.smtp_user and settings.smtp_password:
         try:
-            url = f"https://graph.facebook.com/v21.0/{settings.whatsapp_phone_number_id}/messages"
-            headers = {"Authorization": f"Bearer {settings.whatsapp_api_token}"}
-            payload = {
-                "messaging_product": "whatsapp",
-                "to": recipient,
-                "type": "text",
-                "text": {"body": message},
-            }
-            resp = httpx.post(url, headers=headers, json=payload, timeout=10)
-            status = "SENT" if resp.is_success else f"FAILED_{resp.status_code}"
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = settings.smtp_from or settings.smtp_user
+            msg["To"] = target
+            msg.set_content(body)
+
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=12) as server:
+                if settings.smtp_use_tls:
+                    server.starttls()
+                server.login(settings.smtp_user, settings.smtp_password)
+                server.send_message(msg)
+            status = "SENT_SMTP"
+        except Exception:
+            status = "FAILED_SMTP"
+    elif settings.email_api_key:
+        try:
+            resp = httpx.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {settings.email_api_key}"},
+                json={
+                    "from": settings.smtp_from or "Fashion Villa <onboarding@resend.dev>",
+                    "to": [target],
+                    "subject": subject,
+                    "text": body,
+                },
+                timeout=10,
+            )
+            status = "SENT_API" if resp.is_success else f"FAILED_{resp.status_code}"
         except Exception:
             status = "FAILED_NETWORK"
-    elif channel == "EMAIL" and settings.email_api_key:
-        status = "SENT_PROVIDER"
-    elif channel == "SMS" and settings.sms_api_key:
-        status = "SENT_PROVIDER"
 
     db: Session = SessionLocal()
     try:
         db.add(
             NotificationLog(
-                channel=channel,
-                recipient=recipient,
+                channel="EMAIL",
+                recipient=target,
                 event_type=event_type,
-                message=message,
+                message=f"[{subject}] {body}",
                 status=status,
             )
         )

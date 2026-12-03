@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Plus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -123,7 +124,9 @@ export default function FabricLedgerPage() {
                 <tbody className="divide-y divide-[#DCE3EC]">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={6} className="px-5 py-8 text-center text-[#5B626E]">Loading…</td>
+                      <td colSpan={6} className="px-5 py-4 text-center">
+                        <FashionVillaLoader compact label="Loading fabric ledger…" />
+                      </td>
                     </tr>
                   ) : (
                     (data?.fabrics || []).map((f) => (

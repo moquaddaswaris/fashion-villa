@@ -85,6 +85,7 @@ class Customer(Base):
     customer_code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(160), nullable=True)
     alternate_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -358,7 +359,7 @@ class CatalogueItem(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     title: Mapped[str] = mapped_column(String(160))
-    category: Mapped[str] = mapped_column(String(40), index=True)  # SUIT | BLOUSE | LEHENGA | KURTA | SHIRT | SALWAR
+    category: Mapped[str] = mapped_column(String(40), index=True)  # SHIRT | TROUSERS | BLAZER | SUIT | KURTA
     description: Mapped[str] = mapped_column(Text)
     fabric_suggestion: Mapped[str | None] = mapped_column(String(160), nullable=True)
     starting_price: Mapped[float] = mapped_column(Float, default=1200.0)

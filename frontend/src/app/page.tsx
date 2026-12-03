@@ -18,6 +18,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 const appointmentSchema = z.object({
   customerName: z.string().min(2, "Enter your full name"),
   phone: z.string().min(8, "Enter a valid mobile number"),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
   preferredDate: z.string().min(4, "Select a preferred date"),
   preferredSlot: z.string().min(2),
   serviceType: z.string().min(2),
@@ -27,6 +28,7 @@ const appointmentSchema = z.object({
 const enquirySchema = z.object({
   name: z.string().min(2, "Enter your name"),
   phone: z.string().min(8, "Enter a valid mobile number"),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
   subject: z.string().min(3, "Enter a subject"),
   message: z.string().min(6, "Share details about your fabric or requirement"),
 });
@@ -210,7 +212,7 @@ export default function PublicHomePage() {
                   </div>
                   <div>
                     <p className="font-mono-tech text-[11px] text-[#5B626E] uppercase">Custody</p>
-                    <p className="font-display text-2xl font-semibold text-[#A12335]">10-Stage</p>
+                    <p className="font-display text-2xl font-semibold text-[#A12335]">5-Stage</p>
                   </div>
                 </div>
               </div>
@@ -291,10 +293,10 @@ export default function PublicHomePage() {
                     </svg>
                   </div>
                   <h3 className="font-display text-2xl font-semibold text-[#111418] mb-2">
-                    Bridal &amp; Ethnic Wear
+                    Ethnic Kurtas &amp; Sherwanis
                   </h3>
                   <p className="text-sm text-[#5B626E] leading-relaxed">
-                    Designer blouses, bridal lehengas, sherwanis, and festive kurtas finished with custom piping and precise darts.
+                    Festive kurtas, bandhgalas, sherwanis, and waistcoats finished with crisp mandarin collars and clean piping.
                   </p>
                 </div>
                 <div className="mt-6 pt-4 border-t border-dashed border-[#CFD6E0] flex items-center justify-between text-xs font-mono-tech text-[#5B626E]">
@@ -372,11 +374,11 @@ export default function PublicHomePage() {
               <div className="flex flex-wrap items-center gap-2">
                 {[
                   { key: "", label: "All" },
-                  { key: "SUIT", label: "Suits" },
-                  { key: "BLOUSE", label: "Blouses" },
-                  { key: "KURTA", label: "Kurtas" },
                   { key: "SHIRT", label: "Shirts" },
-                  { key: "LEHENGA", label: "Lehengas" },
+                  { key: "TROUSERS", label: "Pants" },
+                  { key: "BLAZER", label: "Blazers" },
+                  { key: "SUIT", label: "Suits" },
+                  { key: "KURTA", label: "Kurtas" },
                 ].map((tab) => (
                   <button
                     key={tab.key || "ALL"}
@@ -582,7 +584,7 @@ export default function PublicHomePage() {
                   </div>
                   <div>
                     <label htmlFor="clientPhone" className="block font-mono-tech text-xs uppercase text-[#5B626E] mb-1.5">
-                      Phone / WhatsApp *
+                      Mobile Number *
                     </label>
                     <Input id="clientPhone" type="tel" {...apptForm.register("phone")} placeholder="+91 98765 43210" />
                     {apptForm.formState.errors.phone && (
@@ -590,16 +592,21 @@ export default function PublicHomePage() {
                     )}
                   </div>
                   <div>
+                    <label htmlFor="clientEmail" className="block font-mono-tech text-xs uppercase text-[#5B626E] mb-1.5">
+                      Email (For Confirmation)
+                    </label>
+                    <Input id="clientEmail" type="email" {...apptForm.register("email")} placeholder="you@example.com" />
+                  </div>
+                  <div>
                     <label htmlFor="garmentType" className="block font-mono-tech text-xs uppercase text-[#5B626E] mb-1.5">
                       Garment Type
                     </label>
                     <Select id="garmentType" {...apptForm.register("serviceType")}>
                       <option value="SUIT">Bespoke 2-Piece / 3-Piece Suit</option>
-                      <option value="BLOUSE">Designer Bridal Blouse</option>
-                      <option value="LEHENGA">Bridal Lehenga &amp; Choli</option>
+                      <option value="BLAZER">Tailored Blazer / Sport Coat</option>
+                      <option value="SHIRT">Custom Formal Shirts</option>
+                      <option value="TROUSERS">Tailored Trousers / Pants</option>
                       <option value="KURTA">Ethnic Kurta / Sherwani</option>
-                      <option value="SHIRT">Custom Formal Shirts &amp; Trousers</option>
-                      <option value="SALWAR">Salwar Suit / Kameez</option>
                     </Select>
                   </div>
                   <div>
@@ -725,7 +732,7 @@ export default function PublicHomePage() {
 
           <div className="flex flex-col sm:items-end gap-1">
             <p className="font-mono-tech text-xs text-[#5B626E] text-center sm:text-right">
-              &copy; {new Date().getFullYear()} FASHION VILLA ATELIER &bull; CUT WITH PRECISION
+              &copy; {new Date().getFullYear()} FASHION VILLA &bull; OWNERS: AZMAT SHAH WARSI &amp; MOQUADDAS TANWEER WARIS
             </p>
             <Link href="/login" className="font-mono-tech text-[11px] uppercase tracking-wider text-[#35506B] hover:text-[#111418] underline">
               StitchVilla Staff Sign In &rarr;

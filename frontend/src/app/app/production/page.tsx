@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { GARMENT_STAGES, STAGE_LABELS, tr, type GarmentStage } from "@/lib/i18n";
@@ -20,6 +21,13 @@ export default function ProductionBoardPage() {
   const qc = useQueryClient();
   const [stageFilter, setStageFilter] = useState("");
   const [delayedOnly, setDelayedOnly] = useState(false);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const st = sp.get("stage");
+    if (st) setStageFilter(st);
+    if (sp.get("delayed") === "true") setDelayedOnly(true);
+  }, []);
   const [reworkModal, setReworkModal] = useState<{ id: string; toStage: string } | null>(null);
   const [reworkReason, setReworkReason] = useState("");
 
@@ -53,7 +61,7 @@ export default function ProductionBoardPage() {
           <div>
             <h1 className="font-display text-3xl font-bold">{tr("production", lang)}</h1>
             <p className="text-sm text-[#5B626E]">
-              10-stage stitching tracker • Rework requires a reason • Late work is flagged
+              5-stage stitching tracker • Rework requires a reason • Late work is flagged
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -78,7 +86,7 @@ export default function ProductionBoardPage() {
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-[#5B626E]">Loading garments…</p>
+          <FashionVillaLoader label="Loading production board…" />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {(data?.garments || []).map((g) => {

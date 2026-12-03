@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/providers";
-import { FashionVillaEmblem } from "@/components/brand-elements";
+import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
 import { tr, type DictKey, type Role } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
 
@@ -62,96 +62,103 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [loading, user, router]);
 
   if (loading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F4F6F9]">
-        <div className="text-center">
-          <FashionVillaEmblem className="mx-auto h-12 w-12 text-[#111418]" />
-          <p className="font-display mt-2 text-3xl font-bold text-[#111418]">StitchVilla</p>
-          <p className="font-mono-tech mt-1 text-xs uppercase tracking-widest text-[#5B626E]">
-            Loading Fashion Villa Atelier…
-          </p>
-        </div>
-      </div>
-    );
+    return <FashionVillaLoader fullScreen label="Loading Fashion Villa Atelier…" />;
   }
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const dailyKeys: DictKey[] = ["dashboard", "newOrder", "orders", "customers", "production", "fabric", "billing"];
+  const dailyNav = visibleNav.filter((item) => dailyKeys.includes(item.key));
+  const manageNav = visibleNav.filter((item) => !dailyKeys.includes(item.key));
+
+  const renderNavLink = (item: NavItem) => {
+    const Icon = item.icon;
+    const active =
+      item.href === "/app"
+        ? pathname === "/app"
+        : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setMobileOpen(false)}
+        className={`flex min-h-[36px] items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-all ${
+          active
+            ? "bg-[#1E3246] text-white border border-dashed border-[#F2CC38]/60 shadow-md shadow-black/30"
+            : "text-[#C5CDD8] hover:bg-white/10 hover:text-white"
+        }`}
+      >
+        <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#F2CC38]" : ""}`} />
+        <span className="truncate">{tr(item.key, lang)}</span>
+        {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#A12335]" />}
+      </Link>
+    );
+  };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#111418] text-[#F4F6F9] shadow-2xl shadow-[#111418]/40">
-      <div>
-        <div className="flex items-center justify-between border-b border-dashed border-white/15 px-4 py-3.5">
-          <Link href="/app" className="flex items-center gap-2.5 group">
-            <FashionVillaEmblem light className="h-8 w-auto transition-transform group-hover:scale-105" />
-            <div className="leading-tight">
-              <span className="block text-xs font-semibold tracking-[0.2em] text-white uppercase whitespace-nowrap">
-                {tr("shop", lang)}
-              </span>
-              <span className="font-mono-tech block text-[8.5px] tracking-[0.08em] text-[#9EB2C7] uppercase">
-                We Make According To Your Choice
-              </span>
-            </div>
-          </Link>
-          <button
-            type="button"
-            className="lg:hidden rounded-lg p-2 text-white/70 hover:bg-white/10"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Close navigation"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <nav className="space-y-1 p-3" aria-label="Primary staff navigation">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/app"
-                ? pathname === "/app"
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-all ${
-                  active
-                    ? "bg-[#1E3246] text-white border border-dashed border-[#F2CC38]/60 shadow-md shadow-black/30"
-                    : "text-[#B8C1CE] hover:bg-white/8 hover:text-white"
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#F2CC38]" : ""}`} />
-                <span>{tr(item.key, lang)}</span>
-                {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#A12335]" />}
-              </Link>
-            );
-          })}
-        </nav>
+    <div className="flex h-full max-h-dvh w-full flex-col overflow-hidden bg-[#111418] text-[#F4F6F9] shadow-2xl shadow-[#111418]/40">
+      <div className="flex shrink-0 items-center justify-between border-b border-dashed border-white/15 px-4 py-3">
+        <Link href="/app" onClick={() => setMobileOpen(false)} className="flex min-w-0 items-center gap-2.5 group">
+          <FashionVillaEmblem light className="h-8 w-auto transition-transform group-hover:scale-105" />
+          <div className="min-w-0 leading-tight">
+            <span className="block truncate text-xs font-semibold tracking-[0.2em] text-white uppercase">
+              {tr("shop", lang)}
+            </span>
+            <span className="font-mono-tech block truncate text-[8.5px] tracking-[0.08em] text-[#9EB2C7] uppercase">
+              We Make According To Your Choice
+            </span>
+          </div>
+        </Link>
+        <button
+          type="button"
+          className="lg:hidden rounded-lg p-2 text-white/75 hover:bg-white/10"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation"
+        >
+          <X className="h-5 w-5" />
+        </button>
       </div>
 
-      <div className="space-y-3 border-t border-dashed border-white/15 p-4">
-        <div className="rounded-xl border border-dashed border-white/15 bg-white/5 p-3">
+      <nav className="sidebar-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2.5 px-2.5 py-2" aria-label="Primary staff navigation">
+        <div className="space-y-0.5">
+          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C96A5]">
+            {lang === "HI" ? "दैनिक काम" : "Daily Work"}
+          </p>
+          {dailyNav.map(renderNavLink)}
+        </div>
+
+        {manageNav.length > 0 && (
+          <div className="space-y-0.5 border-t border-dashed border-white/10 pt-2.5">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C96A5]">
+              {lang === "HI" ? "दुकान प्रबंधन" : "Shop & Setup"}
+            </p>
+            {manageNav.map(renderNavLink)}
+          </div>
+        )}
+      </nav>
+
+      <div className="shrink-0 space-y-2.5 border-t border-dashed border-white/15 bg-[#0D1014] p-3">
+        <div className="rounded-xl border border-dashed border-white/15 bg-white/5 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+            <p className="truncate text-xs font-semibold text-white">{user.name}</p>
             <Badge tone="accent">{user.role}</Badge>
           </div>
-          <p className="font-mono-tech mt-0.5 truncate text-[11px] text-[#9AA4B2]">
+          <p className="mt-0.5 truncate text-[11px] text-[#9AA4B2]">
             {user.specialty || user.phone}
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <button
             type="button"
             onClick={() => setLang(lang === "EN" ? "HI" : "EN")}
-            className="flex flex-1 min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-dashed border-white/25 px-3 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
+            className="flex flex-1 min-h-[36px] items-center justify-center gap-1.5 rounded-full border border-dashed border-white/25 px-2.5 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
           >
             <Languages className="h-3.5 w-3.5 text-[#F2CC38]" />
             {lang === "EN" ? "हिंदी" : "English"}
           </button>
           <Link
             href="/"
-            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-dashed border-white/25 px-3 text-xs font-medium text-white hover:bg-white/10"
+            className="flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-dashed border-white/25 px-3 text-xs font-medium text-white hover:bg-white/10"
             title={tr("publicSite", lang)}
           >
             <Globe className="h-3.5 w-3.5 text-[#9EB2C7]" />
@@ -162,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               await logout();
               router.push("/login");
             }}
-            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-dashed border-[#A12335]/60 px-3 text-xs font-medium text-[#F5B7C0] hover:bg-[#A12335]/30 cursor-pointer"
+            className="flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-dashed border-[#A12335]/60 px-3 text-xs font-medium text-[#F5B7C0] hover:bg-[#A12335]/30 cursor-pointer"
             title={tr("signOut", lang)}
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -172,53 +179,63 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  const mobileQuickTabs =
+    user.role === "TAILOR"
+      ? visibleNav.slice(0, 3)
+      : [
+          visibleNav.find((i) => i.key === "dashboard"),
+          visibleNav.find((i) => i.key === "newOrder"),
+          visibleNav.find((i) => i.key === "orders"),
+          visibleNav.find((i) => i.key === "production"),
+        ].filter((i): i is NavItem => Boolean(i));
+
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen w-full overflow-x-clip">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden w-64 shrink-0 lg:block sticky top-0 h-screen">
+      <aside className="no-print hidden w-64 shrink-0 lg:block sticky top-0 h-dvh overflow-hidden">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-[#111418]/60 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <div className="relative z-10 w-72 max-w-[85vw] h-full">{sidebarContent}</div>
+          <div className="fixed inset-0 bg-[#111418]/65 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <div className="relative z-10 h-dvh w-72 max-w-[85vw] overflow-hidden">{sidebarContent}</div>
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Atelier Ruler Header Strip */}
+        {/* Top Header Strip */}
         <header className="no-print sticky top-0 z-30 bg-[#F4F6F9]/95 backdrop-blur-md border-b border-dashed border-[#CFD6E0]">
           <div className="flex items-center justify-between px-4 py-2 lg:px-8">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-dashed border-[#9BA6B5] bg-white shadow-xs lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#9BA6B5] bg-white shadow-xs lg:hidden"
                 aria-label="Open menu"
               >
                 <Menu className="h-4 w-4" />
               </button>
-              <div className="flex items-center gap-2 lg:hidden">
+              <div className="flex min-w-0 items-center gap-2 lg:hidden">
                 <FashionVillaEmblem className="h-7 w-auto" />
-                <div className="leading-tight">
-                  <span className="block font-semibold tracking-[0.18em] text-xs uppercase whitespace-nowrap">
+                <div className="min-w-0 leading-tight">
+                  <span className="block truncate font-semibold tracking-[0.16em] text-xs uppercase">
                     Fashion Villa
                   </span>
-                  <span className="font-mono-tech block text-[8px] tracking-[0.08em] text-[#5B626E] uppercase">
-                    We Make According To Your Choice
+                  <span className="block truncate text-[10px] text-[#5B626E]">
+                    {lang === "HI" ? "टेलर शॉप मैनेजर" : "Tailor Shop Manager"}
                   </span>
                 </div>
               </div>
-              <span className="font-mono-tech hidden lg:inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-[#5B626E]">
+              <span className="hidden lg:inline-flex items-center gap-2 text-xs font-medium text-[#5B626E]">
                 <span className="h-2 w-2 rounded-full bg-[#A12335]" />
-                STITCHVILLA ATELIER OS &bull; PRECISION SCALE 0.125 IN
+                {lang === "HI" ? "फैशन विला • आसान टेलर शॉप मैनेजर" : "Fashion Villa • Easy Tailor Shop Manager"}
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setLang(lang === "EN" ? "HI" : "EN")}
@@ -232,17 +249,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-[#9BA6B5] bg-white px-3.5 text-xs font-medium text-[#111418] shadow-xs hover:border-[#111418]"
               >
                 <Globe className="h-3.5 w-3.5 text-[#35506B]" />
-                Public Site
+                {lang === "HI" ? "वेबसाइट" : "Website"}
               </Link>
             </div>
           </div>
           <div className="ruler-divider" />
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">{children}</main>
 
-        {/* Minimalist Atelier Footer */}
-        <footer className="no-print mt-auto border-t border-dashed border-[#CFD6E0] bg-white/85">
+        {/* Mobile Bottom Quick Bar for Easy One-Thumb Use */}
+        <nav
+          aria-label="Quick mobile navigation"
+          className="no-print fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-dashed border-[#CFD6E0] bg-white/95 backdrop-blur-md px-1 py-1.5 lg:hidden shadow-lg"
+        >
+          {mobileQuickTabs.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/app"
+                ? pathname === "/app"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium ${
+                  active ? "text-[#A12335] font-semibold" : "text-[#5B626E]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span className="truncate max-w-[74px]">{tr(item.key, lang)}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-[#5B626E]"
+          >
+            <Menu className="h-4 w-4" />
+            <span>{lang === "HI" ? "मेनू" : "More"}</span>
+          </button>
+        </nav>
+
+        {/* Minimalist Footer */}
+        <footer className="no-print hidden lg:block mt-auto border-t border-dashed border-[#CFD6E0] bg-white/85">
           <div className="ruler-divider" />
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-4 sm:flex-row sm:px-6 lg:px-8">
             <div className="flex items-center gap-2.5">
@@ -250,10 +301,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#111418]">
                 Fashion Villa
               </span>
-              <span className="text-xs text-[#5B626E]">• StitchVilla</span>
+              <span className="text-xs text-[#5B626E]">• We Make According To Your Choice</span>
             </div>
-            <p className="font-mono-tech text-[11px] uppercase tracking-wider text-[#5B626E]">
-              Cut With Precision &bull; Clean Ledger &amp; Custody
+            <p className="text-xs text-[#5B626E]">
+              Owners: Azmat Shah Warsi &amp; Moquaddas Tanweer Waris
             </p>
           </div>
         </footer>

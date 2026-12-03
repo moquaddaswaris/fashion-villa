@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
@@ -16,9 +16,10 @@ import { Input, Select } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/dialog";
 
 export default function BillingPage() {
-  const { lang, notify } = useAuth();
+  const { user, lang, notify } = useAuth();
   const qc = useQueryClient();
   const [openExp, setOpenExp] = useState(false);
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
   const [cat, setCat] = useState("THREAD_TRIMS");
   const [desc, setDesc] = useState("");
   const [amt, setAmt] = useState("");
@@ -34,18 +35,26 @@ export default function BillingPage() {
     queryFn: () => apiRequest<{ expenses: any[] }>("/api/expenses"),
   });
 
-  const addExpense = useMutation({
-    mutationFn: () =>
-      apiRequest("/api/expenses", {
+  const saveExpense = useMutation({
+    mutationFn: () => {
+      if (editingExpId) {
+        return apiRequest(`/api/expenses/${editingExpId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ category: cat, description: desc, amount: Number(amt), method }),
+        });
+      }
+      return apiRequest("/api/expenses", {
         method: "POST",
         body: JSON.stringify({ category: cat, description: desc, amount: Number(amt), method }),
-      }),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["expenses-list"] });
       setOpenExp(false);
+      setEditingExpId(null);
       setDesc("");
       setAmt("");
-      notify("Expense recorded");
+      notify(editingExpId ? "Expense updated" : "Expense recorded");
     },
     onError: (err: Error) => notify(err.message, "error"),
   });
@@ -62,7 +71,17 @@ export default function BillingPage() {
               Daily Cash vs UPI summary • Append-only payment ledger • Shop expenses
             </p>
           </div>
-          <Button variant="outline" onClick={() => setOpenExp(true)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setEditingExpId(null);
+              setCat("THREAD_TRIMS");
+              setDesc("");
+              setAmt("");
+              setMethod("CASH");
+              setOpenExp(true);
+            }}
+          >
             <Plus className="h-4 w-4" /> Record Expense
           </Button>
         </div>
@@ -142,14 +161,33 @@ export default function BillingPage() {
             <CardHeader><CardTitle>Shop Expenses</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {(expRes?.expenses || []).map((ex) => (
-                <div key={ex.id} className="flex items-center justify-between rounded-xl border border-[#CFD6E0] p-3 text-sm">
+                <div key={ex.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#CFD6E0] p-3 text-sm">
                   <div>
                     <p className="font-semibold">{ex.description}</p>
                     <p className="text-xs text-[#5B626E]">
                       {ex.category} • {ex.method} • {formatDate(ex.expenseDate)}
                     </p>
                   </div>
-                  <span className="font-bold text-[#A12335]">-{formatINR(ex.amount)}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[#A12335]">-{formatINR(ex.amount)}</span>
+                    {user?.role === "OWNER" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingExpId(ex.id);
+                          setCat(ex.category);
+                          setDesc(ex.description);
+                          setAmt(String(ex.amount));
+                          setMethod(ex.method);
+                          setOpenExp(true);
+                        }}
+                        title="Edit expense"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </CardContent>
@@ -157,11 +195,11 @@ export default function BillingPage() {
         </div>
       </div>
 
-      <ModalDialog open={openExp} onClose={() => setOpenExp(false)} title="Record Shop Expense">
+      <ModalDialog open={openExp} onClose={() => setOpenExp(false)} title={editingExpId ? "Edit Shop Expense" : "Record Shop Expense"}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            addExpense.mutate();
+            saveExpense.mutate();
           }}
           className="space-y-4"
         >

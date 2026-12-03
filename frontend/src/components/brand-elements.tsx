@@ -16,6 +16,68 @@ export function FashionVillaEmblem({
   );
 }
 
+export function FashionVillaLoader({
+  label = "Loading Fashion Villa Atelier…",
+  compact = false,
+  fullScreen = false,
+}: {
+  label?: string;
+  compact?: boolean;
+  fullScreen?: boolean;
+}) {
+  const inner = (
+    <div
+      className={`flex flex-col items-center justify-center text-center ${
+        compact ? "py-6" : "py-14"
+      }`}
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        className={`relative flex items-center justify-center ${
+          compact ? "h-16 w-16" : "h-24 w-24"
+        }`}
+      >
+        <div className="fv-stitch-ring absolute inset-0 rounded-full border-2 border-dashed border-[#A12335]/60" />
+        <div className="fv-stitch-ring absolute inset-1.5 rounded-full border border-dashed border-[#111418]/25 [animation-direction:reverse]" />
+        <div
+          className={`flex items-center justify-center rounded-full bg-white shadow-md shadow-[#111418]/10 ${
+            compact ? "h-12 w-12" : "h-16 w-16"
+          }`}
+        >
+          <FashionVillaEmblem
+            className={`fv-logo-pulse ${compact ? "h-7 w-auto" : "h-10 w-auto"}`}
+          />
+        </div>
+      </div>
+
+      {!compact && (
+        <p className="font-display mt-3 text-xl font-bold tracking-wide text-[#111418]">
+          Fashion Villa
+        </p>
+      )}
+
+      <div className="mt-2.5 h-1 w-28 overflow-hidden rounded-full bg-[#DCE3EC]">
+        <div className="fv-thread-bar h-full w-1/2 rounded-full bg-gradient-to-r from-[#111418] via-[#A12335] to-[#F2CC38]" />
+      </div>
+
+      <p className="font-mono-tech mt-2 text-[11px] uppercase tracking-widest text-[#5B626E]">
+        {label}
+      </p>
+    </div>
+  );
+
+  if (fullScreen) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F6F9] px-4">
+        {inner}
+      </div>
+    );
+  }
+
+  return inner;
+}
+
 export function CuttingTableIllustration() {
   return (
     <svg

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { PlusCircle, Search } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -18,6 +19,12 @@ export default function OrdersPage() {
   const { lang } = useAuth();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const initialQ = sp.get("q");
+    if (initialQ) setQ(initialQ);
+  }, []);
 
   const { data, isLoading } = useQuery({
     queryKey: ["orders", q, status],
@@ -79,8 +86,8 @@ export default function OrdersPage() {
                 <tbody className="divide-y divide-[#DCE3EC]">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-[#5B626E]">
-                        Loading orders…
+                      <td colSpan={7} className="px-5 py-4 text-center">
+                        <FashionVillaLoader compact label="Loading orders…" />
                       </td>
                     </tr>
                   ) : (

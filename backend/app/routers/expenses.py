@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import Expense, User
-from app.schemas.schemas import ExpenseCreate
+from app.schemas.schemas import ExpenseCreate, ExpenseUpdate
 from app.services.audit import log_audit
 
 router = APIRouter(prefix="/api/expenses", tags=["Expenses"])
@@ -71,6 +71,39 @@ def create_expense(
         entity_type="Expense",
         entity_id=exp.id,
         summary=f"Recorded INR {exp.amount} expense ({exp.category}): {exp.description}",
+    )
+    db.commit()
+    return {"id": exp.id}
+
+
+@router.patch("/{expense_id}")
+def update_expense(
+    expense_id: str,
+    payload: ExpenseUpdate,
+    current_user: User = Depends(require_roles("OWNER")),
+    db: Session = Depends(get_db),
+):
+    exp = db.query(Expense).filter(Expense.id == expense_id, Expense.is_archived == False).first()  # noqa: E712
+    if not exp:
+        raise HTTPException(status_code=404, detail="Expense not found")
+
+    if payload.category is not None:
+        exp.category = payload.category
+    if payload.description is not None:
+        exp.description = payload.description.strip()
+    if payload.amount is not None:
+        exp.amount = round(payload.amount, 2)
+    if payload.method is not None:
+        exp.method = payload.method
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="UPDATE_EXPENSE",
+        entity_type="Expense",
+        entity_id=exp.id,
+        summary=f"Updated expense '{exp.description}' to INR {exp.amount}",
     )
     db.commit()
     return {"id": exp.id}

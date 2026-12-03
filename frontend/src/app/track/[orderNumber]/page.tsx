@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/utils";
-import { FashionVillaEmblem } from "@/components/brand-elements";
+import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -68,7 +68,7 @@ export default function TrackOrderPage() {
                   QR LIVE ORDER TRACKER
                 </span>
                 <h1 className="font-display mt-1 text-3xl font-bold">Order {orderNumber}</h1>
-                <p className="text-sm text-[#5B626E]">Fashion Villa • StitchVilla 10-Stage Workshop Status</p>
+                <p className="text-sm text-[#5B626E]">Fashion Villa • StitchVilla 5-Stage Workshop Status</p>
               </div>
 
               <form onSubmit={lookup} className="flex flex-col gap-3 sm:flex-row">
@@ -92,6 +92,8 @@ export default function TrackOrderPage() {
                   </Button>
                 </div>
               </form>
+
+              {loading && <FashionVillaLoader compact label="Checking order status…" />}
 
               {error && (
                 <p className="rounded-xl border border-dashed border-[#A12335] bg-[#FBECEF] p-3 text-sm text-[#9E2133]">

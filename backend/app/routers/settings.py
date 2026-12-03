@@ -16,7 +16,6 @@ def _serialize_settings(s: ShopSettings) -> dict:
         "brandName": s.brand_name,
         "tagline": s.tagline,
         "phone": s.phone,
-        "whatsapp": s.whatsapp,
         "email": s.email,
         "address": s.address,
         "hoursJson": s.hours_json,
@@ -52,11 +51,12 @@ def update_settings(
 
     mapping = {
         "shopName": "shop_name",
+        "brandName": "brand_name",
         "tagline": "tagline",
         "phone": "phone",
-        "whatsapp": "whatsapp",
         "email": "email",
         "address": "address",
+        "hoursJson": "hours_json",
         "gstEnabled": "gst_enabled",
         "gstin": "gstin",
         "cgstRate": "cgst_rate",

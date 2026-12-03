@@ -25,49 +25,85 @@ from app.models.models import (
 
 
 def seed_catalogue(db: Session) -> None:
-    if db.query(CatalogueItem).count() > 0:
-        return
-    db.add_all(
-        [
-            CatalogueItem(
-                title="Midnight Peak-Lapel 2-Piece Suit",
-                category="SUIT",
-                description="Half-canvassed bespoke jacket with sculpted waist suppression, horn buttons, and double back vents.",
-                fabric_suggestion="3.5m Super 120s Wool or Terry-Rayon Suiting",
-                starting_price=4500.0,
-                turnaround_days=7,
-                is_featured=True,
-            ),
-            CatalogueItem(
-                title="Royal Princess-Cut Bridal Blouse",
-                category="BLOUSE",
-                description="Structured padded princess seams with custom sweetheart neckline, hand-piped dori, and concealed side zip.",
-                fabric_suggestion="1.0m Silk Brocade / Raw Silk + Cotton Lining",
-                starting_price=1200.0,
-                turnaround_days=5,
-                is_featured=True,
-            ),
-            CatalogueItem(
-                title="Heritage Bandhgala & Kurta Set",
-                category="KURTA",
-                description="Crisp mandarin collar, hand-felled placket, and relaxed side slits crafted for festive occasions.",
-                fabric_suggestion="2.75m Raw Silk, Linen, or Khadi Cotton",
-                starting_price=1450.0,
-                turnaround_days=5,
-                is_featured=True,
-            ),
-            CatalogueItem(
-                title="Giza Cotton French-Cuff Shirt",
-                category="SHIRT",
-                description="Single-needle 22-stitches-per-inch tailoring with fused cutaway collar and crisp French cuffs.",
-                fabric_suggestion="2.25m Egyptian Giza Cotton or Belgian Linen",
-                starting_price=850.0,
-                turnaround_days=4,
-                is_featured=True,
-            ),
-        ]
-    )
-    db.commit()
+    existing_titles = {row[0] for row in db.query(CatalogueItem.title).all()}
+    samples = [
+        CatalogueItem(
+            title="Egyptian Giza Cotton Formal Shirt",
+            category="SHIRT",
+            description="Single-needle 22-stitches-per-inch tailoring with crisp cutaway collar, split yoke, and French or barrel cuffs.",
+            fabric_suggestion="2.25m Egyptian Giza Cotton or Sea Island Poplin",
+            starting_price=850.0,
+            turnaround_days=4,
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Belgian Linen Mandarin-Collar Shirt",
+            category="SHIRT",
+            description="Breathable relaxed-drape summer shirt with concealed placket and mother-of-pearl buttons.",
+            fabric_suggestion="2.25m Pure Belgian Linen or Khadi Cotton",
+            starting_price=950.0,
+            turnaround_days=4,
+            is_featured=False,
+        ),
+        CatalogueItem(
+            title="Double-Pleated Gurkha Trousers",
+            category="TROUSERS",
+            description="High-waisted tailored trousers with extended buckle waistband, deep forward pleats, and crisp trouser crease.",
+            fabric_suggestion="1.35m Tropical Wool, Gabardine, or Cotton Twill",
+            starting_price=1250.0,
+            turnaround_days=5,
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Tailored Italian Slim Chino Pants",
+            category="TROUSERS",
+            description="Clean flat-front silhouette with pick-stitched pockets, horn button closure, and blind-hemmed cuffs.",
+            fabric_suggestion="1.30m Stretch Cotton Twill or Linen Blend",
+            starting_price=950.0,
+            turnaround_days=4,
+            is_featured=False,
+        ),
+        CatalogueItem(
+            title="Unstructured Navy Hopsack Blazer",
+            category="BLAZER",
+            description="Soft-shoulder single-breasted blazer with notch lapels, patch pockets, and breathable Bemberg lining.",
+            fabric_suggestion="2.10m Hopsack Wool, Linen-Wool, or Tweed",
+            starting_price=3200.0,
+            turnaround_days=6,
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Midnight Peak-Lapel 2-Piece Suit",
+            category="SUIT",
+            description="Half-canvassed bespoke jacket with sculpted waist suppression, horn buttons, and matching tailored trousers.",
+            fabric_suggestion="3.5m Super 120s Wool or Terry-Rayon Suiting",
+            starting_price=4500.0,
+            turnaround_days=7,
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Charcoal 3-Piece Ceremonial Suit",
+            category="SUIT",
+            description="Structured jacket, five-button shawl waistcoat, and flat-front trousers with intermediate basted trial fitting.",
+            fabric_suggestion="4.25m Super 130s Worsted Wool",
+            starting_price=5800.0,
+            turnaround_days=9,
+            is_featured=False,
+        ),
+        CatalogueItem(
+            title="Heritage Bandhgala & Kurta Set",
+            category="KURTA",
+            description="Crisp mandarin collar, hand-felled placket, and relaxed side slits crafted for festive occasions.",
+            fabric_suggestion="2.75m Raw Silk, Linen, or Khadi Cotton",
+            starting_price=1450.0,
+            turnaround_days=5,
+            is_featured=True,
+        ),
+    ]
+    new_items = [s for s in samples if s.title not in existing_titles]
+    if new_items:
+        db.add_all(new_items)
+        db.commit()
 
 
 def seed_database(db: Session) -> None:
@@ -81,12 +117,22 @@ def seed_database(db: Session) -> None:
 
     pw = hash_password("stitch123")
     owner = User(
-        name="Rajeshwar Rathore",
+        name="Azmat Shah Warsi",
         phone="9876500001",
-        email="owner@fashionvilla.in",
+        email="azmat@fashionvilla.in",
         password_hash=pw,
         role="OWNER",
-        specialty="Master Patron & Shop Owner",
+        specialty="Shop Owner",
+        preferred_lang="EN",
+        pay_model="SALARY",
+    )
+    owner2 = User(
+        name="Moquaddas Tanweer Waris",
+        phone="9876500006",
+        email="moquaddas@fashionvilla.in",
+        password_hash=pw,
+        role="OWNER",
+        specialty="Shop Owner",
         preferred_lang="EN",
         pay_model="SALARY",
     )
@@ -119,7 +165,7 @@ def seed_database(db: Session) -> None:
         email="sunita@fashionvilla.in",
         password_hash=pw,
         role="TAILOR",
-        specialty="Designer Blouses & Lehengas",
+        specialty="Blazers & Sport Coats",
         preferred_lang="HI",
         pay_model="PIECE_RATE",
         default_piece_rate=450,
@@ -130,13 +176,13 @@ def seed_database(db: Session) -> None:
         email="ramesh@fashionvilla.in",
         password_hash=pw,
         role="TAILOR",
-        specialty="Kurtas & Salwar Suits",
+        specialty="Kurtas & Trousers",
         preferred_lang="HI",
         pay_model="BOTH",
         monthly_salary=12000,
         default_piece_rate=380,
     )
-    db.add_all([owner, manager, tailor1, tailor2, tailor3])
+    db.add_all([owner, owner2, manager, tailor1, tailor2, tailor3])
     db.flush()
 
     c1 = Customer(
@@ -148,10 +194,10 @@ def seed_database(db: Session) -> None:
     )
     c2 = Customer(
         customer_code="CUS-2026-0002",
-        name="Ananya Agarwal",
+        name="Kabir Rathore",
         phone="9829044556",
         address="C-18 Vaishali Nagar, Jaipur",
-        notes="Bridal trousseau client; padded princess-cut blouses",
+        notes="Wedding reception bandhgala & blazer client",
     )
     c3 = Customer(
         customer_code="CUS-2026-0003",
@@ -161,7 +207,7 @@ def seed_database(db: Session) -> None:
     )
     c4 = Customer(
         customer_code="CUS-2026-0004",
-        name="Meera Nair",
+        name="Siddharth Nair",
         phone="9829099001",
         address="78 Bapu Nagar, Jaipur",
     )
@@ -195,12 +241,12 @@ def seed_database(db: Session) -> None:
     )
     m2 = MeasurementProfile(
         customer_id=c2.id,
-        garment_type="BLOUSE",
-        label="Bridal Princess Cut",
+        garment_type="BLAZER",
+        label="Slim Notch-Lapel Blazer",
         version=1,
         unit="INCHES",
         measurements_json=json.dumps(
-            {"length": 14.5, "upperChest": 33.5, "bust": 35.5, "waist": 29, "shoulder": 14, "sleeveLength": 10.5, "sleeveRound": 11, "frontNeck": 7.5, "backNeck": 10}
+            {"jacketLength": 29.5, "chest": 40, "waist": 35, "shoulder": 18.5, "sleeve": 25, "bicep": 14}
         ),
         recorded_by_id=manager.id,
         is_latest=True,
@@ -219,12 +265,12 @@ def seed_database(db: Session) -> None:
     )
     m4 = MeasurementProfile(
         customer_id=c4.id,
-        garment_type="SALWAR",
-        label="Festive Anarkali Salwar",
+        garment_type="KURTA",
+        label="Festive Bandhgala Kurta",
         version=1,
         unit="INCHES",
         measurements_json=json.dumps(
-            {"kameezLength": 42, "bust": 36, "waist": 31, "hip": 39, "shoulder": 14.5, "sleeve": 17, "salwarLength": 38, "mohri": 13}
+            {"length": 42, "chest": 40, "waist": 37, "hip": 42, "shoulder": 18, "sleeve": 24, "neck": 15.5}
         ),
         recorded_by_id=manager.id,
         is_latest=True,
@@ -282,7 +328,7 @@ def seed_database(db: Session) -> None:
         stitching_charge=950,
         piece_rate_amount=300,
         due_date=day(3),
-        stage="TRIAL_FITTING",
+        stage="CUTTING",
     )
     db.add_all([o1g1, o1g2])
     db.add(
@@ -325,7 +371,7 @@ def seed_database(db: Session) -> None:
         priority="URGENT",
         subtotal=5000,
         total_amount=5000,
-        notes="Bridal Sangeet Lehenga & Zari Blouse",
+        notes="Wedding Blazer & Bandhgala Suit",
     )
     db.add(o2)
     db.flush()
@@ -333,18 +379,18 @@ def seed_database(db: Session) -> None:
     o2g1 = OrderGarment(
         order_id=o2.id,
         garment_code="FV-2026-0002-G1",
-        garment_type="BLOUSE",
-        title="Crimson Velvet Zari Blouse",
+        garment_type="KURTA",
+        title="Raw Silk Bandhgala Kurta",
         assigned_tailor_id=tailor2.id,
         source_profile_id=m2.id,
         measurement_snapshot_json=json.dumps(
-            {"garmentType": "BLOUSE", "templateLabel": "Designer Blouse", "unit": "INCHES", "capturedAt": day(-8).isoformat(), "measurements": json.loads(m2.measurements_json)}
+            {"garmentType": "KURTA", "templateLabel": "Kurta / Ethnic Tunic", "unit": "INCHES", "capturedAt": day(-8).isoformat(), "measurements": {"length": 41, "chest": 40, "waist": 36, "hip": 41, "shoulder": 18, "sleeve": 24, "neck": 15.5}}
         ),
-        design_notes="Deep sweetheart neck with golden piping & padding",
+        design_notes="Mandarin collar with horn buttons and concealed placket",
         stitching_charge=1200,
         piece_rate_amount=450,
         due_date=day(-1),
-        stage="FINISHING",
+        stage="STITCHING",
         rework_count=1,
         has_issue=True,
         issue_note="Customer requested 0.5 inch tighter sleeve round during trial",
@@ -352,24 +398,24 @@ def seed_database(db: Session) -> None:
     o2g2 = OrderGarment(
         order_id=o2.id,
         garment_code="FV-2026-0002-G2",
-        garment_type="LEHENGA",
-        title="Banarasi Brocade Bridal Lehenga",
+        garment_type="BLAZER",
+        title="Midnight Velvet Reception Blazer",
         assigned_tailor_id=tailor2.id,
         measurement_snapshot_json=json.dumps(
-            {"garmentType": "LEHENGA", "templateLabel": "Lehenga & Choli", "unit": "INCHES", "capturedAt": day(-8).isoformat(), "measurements": {"skirtLength": 41, "skirtWaist": 29, "choliLength": 14.5, "bust": 35.5, "choliWaist": 29, "sleeve": 10.5}}
+            {"garmentType": "BLAZER", "templateLabel": "Blazer / Sport Coat", "unit": "INCHES", "capturedAt": day(-8).isoformat(), "measurements": json.loads(m2.measurements_json)}
         ),
-        design_notes="Double can-can layering with side zip",
+        design_notes="Satin peak lapel with double vent and welt pocket",
         stitching_charge=3800,
         piece_rate_amount=1200,
         due_date=day(2),
-        stage="QUALITY_CHECK",
+        stage="READY",
     )
     db.add_all([o2g1, o2g2])
     db.flush()
     db.add(
         StageLog(
             garment_id=o2g1.id,
-            from_stage="TRIAL_FITTING",
+            from_stage="READY",
             to_stage="STITCHING",
             changed_by_id=manager.id,
             is_rework=True,
@@ -379,13 +425,13 @@ def seed_database(db: Session) -> None:
     db.add(
         FabricRecord(
             order_id=o2.id,
-            fabric_type="Banarasi Silk Brocade + Micro Velvet",
-            color="Crimson & Antique Gold",
+            fabric_type="Italian Super 120s Velvet + Raw Silk",
+            color="Midnight Navy & Charcoal",
             meters_received=6.5,
             meters_used=5.9,
             meters_returned=0.4,
             meters_wasted=0.2,
-            condition_notes="Delicate zari border; tissue wrap",
+            condition_notes="Fine nap direction marked; clean roll",
             customer_acknowledged=True,
             acknowledged_at=day(-8),
             acknowledged_by_name=c2.name,
@@ -491,12 +537,12 @@ def seed_database(db: Session) -> None:
             OrderGarment(
                 order_id=o4.id,
                 garment_code="FV-2026-0004-G1",
-                garment_type="SALWAR",
-                title="Chanderi Festive Salwar Suit",
+                garment_type="KURTA",
+                title="Chanderi Silk Festive Kurta",
                 assigned_tailor_id=tailor3.id,
                 source_profile_id=m4.id,
                 measurement_snapshot_json=json.dumps(
-                    {"garmentType": "SALWAR", "templateLabel": "Salwar Suit / Kameez", "unit": "INCHES", "capturedAt": day(-10).isoformat(), "measurements": json.loads(m4.measurements_json)}
+                    {"garmentType": "KURTA", "templateLabel": "Kurta / Ethnic Tunic", "unit": "INCHES", "capturedAt": day(-10).isoformat(), "measurements": json.loads(m4.measurements_json)}
                 ),
                 stitching_charge=1400,
                 piece_rate_amount=480,
@@ -552,12 +598,12 @@ def seed_database(db: Session) -> None:
                 status="PENDING",
             ),
             Appointment(
-                customer_name="Kavita Joshi",
+                customer_name="Harshvardhan Joshi",
                 phone="9811199887",
                 preferred_date=day(1).strftime("%Y-%m-%d"),
                 preferred_slot="04:00 PM - 05:00 PM",
-                service_type="BLOUSE",
-                notes="Need measurements for 3 silk saree blouses",
+                service_type="BLAZER",
+                notes="Need fitting for 2 festive linen blazers",
                 status="CONFIRMED",
                 handled_by_id=manager.id,
             ),
@@ -577,11 +623,11 @@ def seed_database(db: Session) -> None:
                 summary="Initialized StitchVilla for Fashion Villa (Order prefix FV-2026)",
             ),
             NotificationLog(
-                channel="WHATSAPP",
-                recipient="9829077889",
+                channel="EMAIL",
+                recipient="arvind.mehta@example.in",
                 event_type="GARMENT_READY",
-                message="Namaste Dr. Arvind Mehta, your Order FV-2026-0003 is READY for pickup at Fashion Villa!",
-                status="QUEUED_SANDBOX",
+                message="[Fashion Villa Order Ready] Namaste Dr. Arvind Mehta, your Order FV-2026-0003 is READY for pickup at Fashion Villa!",
+                status="LOGGED_DEV",
             ),
         ]
     )

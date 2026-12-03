@@ -6,7 +6,7 @@ from app.core.constants import MEASUREMENT_TEMPLATES, STAGE_META, compute_ledger
 from app.core.database import get_db
 from app.models.models import Appointment, Customer, Enquiry, Order, ShopSettings
 from app.schemas.schemas import PublicAppointmentCreate, PublicEnquiryCreate
-from app.services.notifications import dispatch_notification_task
+from app.services.notifications import dispatch_email_task
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
 
@@ -18,9 +18,8 @@ def get_public_info(db: Session = Depends(get_db)):
         "shop": {
             "shopName": shop.shop_name if shop else "Fashion Villa",
             "brandName": shop.brand_name if shop else "StitchVilla",
-            "tagline": shop.tagline if shop else "Bespoke Tailoring & Custom Craftsmanship",
+            "tagline": shop.tagline if shop else "We Make According To Your Choice",
             "phone": shop.phone if shop else "+91 98765 43210",
-            "whatsapp": shop.whatsapp if shop else "+91 98765 43210",
             "email": shop.email if shop else "atelier@fashionvilla.in",
             "address": shop.address if shop else "14 Heritage Market, Civil Lines, Jaipur",
             "hoursJson": shop.hours_json if shop else '{"monSat":"10:00 AM - 8:30 PM","sun":"11:00 AM - 5:00 PM"}',
@@ -62,13 +61,14 @@ def create_public_appointment(
     db.commit()
     db.refresh(appt)
 
-    background_tasks.add_task(
-        dispatch_notification_task,
-        "WHATSAPP",
-        phone,
-        "APPOINTMENT_REQUESTED",
-        f"Namaste {appt.customer_name}, Fashion Villa received your appointment request for {appt.preferred_date} ({appt.preferred_slot}).",
-    )
+    if appt.email:
+        background_tasks.add_task(
+            dispatch_email_task,
+            appt.email,
+            "APPOINTMENT_REQUESTED",
+            "Fashion Villa — Fitting Appointment Request Received",
+            f"Namaste {appt.customer_name},\n\nFashion Villa received your fitting appointment request for {appt.preferred_date} ({appt.preferred_slot}).\nWe will confirm your slot shortly.\n\nWarm regards,\nFashion Villa Atelier",
+        )
 
     return {"id": appt.id, "message": "Appointment request received by Fashion Villa"}
 
@@ -95,13 +95,14 @@ def create_public_enquiry(
     db.commit()
     db.refresh(enq)
 
-    background_tasks.add_task(
-        dispatch_notification_task,
-        "SMS",
-        phone,
-        "ENQUIRY_RECEIVED",
-        f"Thank you {enq.name} for contacting Fashion Villa. Our desk will reply shortly.",
-    )
+    if enq.email:
+        background_tasks.add_task(
+            dispatch_email_task,
+            enq.email,
+            "ENQUIRY_RECEIVED",
+            f"Fashion Villa — Enquiry Received: {enq.subject}",
+            f"Namaste {enq.name},\n\nThank you for contacting Fashion Villa. Our desk has received your enquiry and will reply shortly.\n\nWarm regards,\nFashion Villa Atelier",
+        )
 
     return {"id": enq.id, "message": "Enquiry sent to Fashion Villa desk"}
 

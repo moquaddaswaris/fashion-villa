@@ -5,7 +5,7 @@ from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import Appointment, Customer, Enquiry, User
 from app.services.audit import log_audit
-from app.services.notifications import dispatch_notification_task
+from app.services.notifications import dispatch_email_task
 from app.services.numbering import generate_next_customer_code
 
 router = APIRouter(prefix="/api/appointments", tags=["Appointments"])
@@ -77,13 +77,13 @@ def update_appointment_status(
     )
     db.commit()
 
-    if status_val == "CONFIRMED":
+    if status_val == "CONFIRMED" and appt.email:
         background_tasks.add_task(
-            dispatch_notification_task,
-            "WHATSAPP",
-            appt.phone,
+            dispatch_email_task,
+            appt.email,
             "APPOINTMENT_CONFIRMED",
-            f"Namaste {appt.customer_name}, your Fashion Villa fitting appointment on {appt.preferred_date} ({appt.preferred_slot}) is CONFIRMED.",
+            "Fashion Villa — Fitting Appointment Confirmed",
+            f"Namaste {appt.customer_name},\n\nYour Fashion Villa fitting appointment on {appt.preferred_date} ({appt.preferred_slot}) is CONFIRMED.\n\nWarm regards,\nFashion Villa Atelier",
         )
 
     return {"id": appt.id, "status": appt.status}

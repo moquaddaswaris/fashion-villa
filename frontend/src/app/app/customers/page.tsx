@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Archive, Plus, Search, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -20,6 +21,7 @@ import { ModalDialog } from "@/components/ui/dialog";
 const customerSchema = z.object({
   name: z.string().min(2, "Name required"),
   phone: z.string().min(8, "Valid mobile required"),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
   alternatePhone: z.string().optional(),
   address: z.string().optional(),
   notes: z.string().optional(),
@@ -106,8 +108,8 @@ export default function CustomersPage() {
                 <tbody className="divide-y divide-[#DCE3EC]">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={6} className="px-5 py-8 text-center text-[#5B626E]">
-                        Loading customers…
+                      <td colSpan={6} className="px-5 py-4 text-center">
+                        <FashionVillaLoader compact label="Loading customers…" />
                       </td>
                     </tr>
                   ) : (
@@ -176,8 +178,8 @@ export default function CustomersPage() {
               )}
             </div>
             <div>
-              <label htmlFor="c-alt" className="mb-1 block text-sm font-medium">Alternate Phone</label>
-              <Input id="c-alt" inputMode="tel" {...form.register("alternatePhone")} />
+              <label htmlFor="c-alt" className="mb-1 block text-sm font-medium">Email (For Order Updates)</label>
+              <Input id="c-alt" type="email" {...form.register("email")} placeholder="client@example.com" />
             </div>
           </div>
           <div>

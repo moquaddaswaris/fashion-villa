@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
+from app.core.security_middleware import SecurityAndRateLimitMiddleware
 from app.routers import (
     appointments,
     auth,
@@ -38,28 +40,47 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+is_prod = settings.environment == "production"
+
 app = FastAPI(
     title="StitchVilla API",
     description="Fashion Villa Tailoring Management System REST API",
-    version="1.0.0",
+    version="1.1.0",
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None if is_prod else "/redoc",
     lifespan=lifespan,
 )
 
+origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
+if settings.frontend_url and settings.frontend_url not in origins:
+    origins.append(settings.frontend_url)
+
+app.add_middleware(SecurityAndRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_url, "http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, _exc: Exception):
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "product": "StitchVilla", "shop": "Fashion Villa"}
+    return {
+        "status": "ok",
+        "product": "StitchVilla",
+        "shop": "Fashion Villa",
+        "environment": settings.environment,
+    }
 
 
 app.include_router(auth.router)

@@ -19,9 +19,9 @@ from app.models.models import (
     StageLog,
     User,
 )
-from app.schemas.schemas import OrderCreate
+from app.schemas.schemas import OrderCreate, OrderUpdate
 from app.services.audit import log_audit
-from app.services.notifications import dispatch_notification_task
+from app.services.notifications import dispatch_email_task
 from app.services.numbering import generate_next_order_number, generate_next_receipt_number
 from app.services.pdf_service import generate_order_qr_png_bytes, generate_order_slip_pdf
 
@@ -189,7 +189,7 @@ def create_order(
 
     for idx, g in enumerate(payload.garments):
         tpl = get_template(g.garmentType)
-        initial_stage = "FABRIC_RECEIVED" if has_fabric else "MEASUREMENTS_CONFIRMED"
+        initial_stage = "ORDER_RECEIVED"
         snapshot = {
             "garmentType": g.garmentType,
             "templateLabel": tpl["en"],
@@ -267,13 +267,14 @@ def create_order(
     )
     db.commit()
 
-    background_tasks.add_task(
-        dispatch_notification_task,
-        "WHATSAPP",
-        customer.phone,
-        "ORDER_CREATED",
-        f"Namaste {customer.name}, your Fashion Villa order {order_number} ({len(payload.garments)} garments) is confirmed. Track: {settings.frontend_url}/track/{order_number}",
-    )
+    if customer.email:
+        background_tasks.add_task(
+            dispatch_email_task,
+            customer.email,
+            "ORDER_CREATED",
+            f"Fashion Villa Order {order_number} Confirmed",
+            f"Namaste {customer.name},\n\nYour Fashion Villa order {order_number} ({len(payload.garments)} garments, Total INR {total_amount:,.2f}) is confirmed.\nTrack live progress: {settings.frontend_url}/track/{order_number}\n\nWarm regards,\nFashion Villa Atelier",
+        )
 
     return {"order": {"id": order.id, "orderNumber": order.order_number, "totalAmount": order.total_amount}}
 
@@ -431,6 +432,73 @@ def download_order_slip_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{order.order_number}-slip.pdf"'},
     )
+
+
+@router.patch("/{order_id}")
+def update_order(
+    order_id: str,
+    payload: OrderUpdate,
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
+    db: Session = Depends(get_db),
+):
+    order = db.query(Order).filter(Order.id == order_id, Order.is_archived == False).first()  # noqa: E712
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if current_user.role != "OWNER" and (payload.discountAmount is not None or payload.status == "CANCELLED"):
+        shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        if payload.discountAmount is not None and order.subtotal > 0 and shop:
+            pct = (payload.discountAmount / order.subtotal) * 100.0
+            if pct > shop.manager_max_discount_pct:
+                raise HTTPException(status_code=403, detail="Exceeds manager discount cap; Owner approval required")
+
+    before = {
+        "dueDate": order.due_date.isoformat(),
+        "priority": order.priority,
+        "status": order.status,
+        "discountAmount": order.discount_amount,
+        "totalAmount": order.total_amount,
+    }
+
+    if payload.dueDate is not None:
+        order.due_date = _parse_dt(payload.dueDate)
+    if payload.priority is not None:
+        order.priority = payload.priority
+    if payload.status is not None:
+        order.status = payload.status
+    if payload.notes is not None:
+        order.notes = payload.notes.strip() or None
+    if payload.discountReason is not None:
+        order.discount_reason = payload.discountReason.strip() or None
+    if payload.discountAmount is not None:
+        if payload.discountAmount > order.subtotal:
+            raise HTTPException(status_code=400, detail="Discount cannot exceed subtotal")
+        order.discount_amount = round(payload.discountAmount, 2)
+        shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        taxable = max(0.0, order.subtotal - order.discount_amount)
+        tax_rate = ((shop.cgst_rate + shop.sgst_rate) / 100.0) if (shop and shop.gst_enabled) else 0.0
+        order.tax_amount = round(taxable * tax_rate, 2)
+        order.total_amount = round(taxable + order.tax_amount, 2)
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="UPDATE_ORDER",
+        entity_type="Order",
+        entity_id=order.id,
+        summary=f"Updated order {order.order_number} (Status: {order.status}, Total: INR {order.total_amount})",
+        before=before,
+        after={
+            "dueDate": order.due_date.isoformat(),
+            "priority": order.priority,
+            "status": order.status,
+            "discountAmount": order.discount_amount,
+            "totalAmount": order.total_amount,
+        },
+    )
+    db.commit()
+    return {"id": order.id, "orderNumber": order.order_number, "totalAmount": order.total_amount}
 
 
 @router.post("/{order_id}/archive")

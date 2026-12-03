@@ -8,7 +8,7 @@ from app.core.security import require_roles
 from app.models.models import Order, PaymentLedger, ShopSettings, User
 from app.schemas.schemas import PaymentCreate
 from app.services.audit import log_audit
-from app.services.notifications import dispatch_notification_task
+from app.services.notifications import dispatch_email_task
 from app.services.numbering import generate_next_receipt_number
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
@@ -128,12 +128,13 @@ def record_payment(
     )
     db.commit()
 
-    background_tasks.add_task(
-        dispatch_notification_task,
-        "SMS",
-        order.customer.phone,
-        "PAYMENT_RECEIPT",
-        f"Fashion Villa Receipt {entry.receipt_number}: {entry.entry_type} INR {entry.amount:.0f} ({entry.method}) for Order {order.order_number}.",
-    )
+    if order.customer.email:
+        background_tasks.add_task(
+            dispatch_email_task,
+            order.customer.email,
+            "PAYMENT_RECEIPT",
+            f"Fashion Villa Receipt {entry.receipt_number} — {order.order_number}",
+            f"Namaste {order.customer.name},\n\nReceipt {entry.receipt_number}: {entry.entry_type} INR {entry.amount:.0f} ({entry.method}) recorded for Order {order.order_number}.\n\nWarm regards,\nFashion Villa Atelier",
+        )
 
     return {"id": entry.id, "receiptNumber": entry.receipt_number}

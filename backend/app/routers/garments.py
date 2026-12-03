@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 from app.core.constants import get_stage_index
 from app.core.database import get_db
 from app.core.security import require_roles
-from app.models.models import Order, OrderGarment, StageLog, User
-from app.schemas.schemas import StageUpdateInput
+from app.models.models import Order, OrderGarment, ShopSettings, StageLog, User
+from app.schemas.schemas import GarmentUpdate, StageUpdateInput
 from app.services.audit import log_audit
-from app.services.notifications import dispatch_notification_task
+from app.services.notifications import dispatch_email_task
 
 router = APIRouter(prefix="/api/garments", tags=["Garments"])
 
@@ -159,16 +159,64 @@ def update_garment_stage(
     )
     db.commit()
 
-    if payload.toStage == "READY":
+    if payload.toStage == "READY" and garment.order.customer.email:
         background_tasks.add_task(
-            dispatch_notification_task,
-            "WHATSAPP",
-            garment.order.customer.phone,
+            dispatch_email_task,
+            garment.order.customer.email,
             "GARMENT_READY",
-            f"Namaste {garment.order.customer.name}, your garment '{garment.title}' (Order {garment.order.order_number}) is READY at Fashion Villa!",
+            f"Fashion Villa — {garment.title} is Ready ({garment.order.order_number})",
+            f"Namaste {garment.order.customer.name},\n\nYour garment '{garment.title}' (Order {garment.order.order_number}) is READY for pickup at Fashion Villa.\n\nWarm regards,\nFashion Villa Atelier",
         )
 
     return {"garment": {"id": garment.id, "stage": garment.stage, "orderStatus": garment.order.status}}
+
+
+@router.patch("/{garment_id}")
+def update_garment_details(
+    garment_id: str,
+    payload: GarmentUpdate,
+    current_user: User = Depends(require_roles("OWNER")),
+    db: Session = Depends(get_db),
+):
+    garment = db.query(OrderGarment).filter(OrderGarment.id == garment_id, OrderGarment.is_archived == False).first()  # noqa: E712
+    if not garment:
+        raise HTTPException(status_code=404, detail="Garment not found")
+
+    if payload.title is not None:
+        garment.title = payload.title.strip()
+    if payload.garmentType is not None:
+        garment.garment_type = payload.garmentType.strip().upper()
+    if payload.designNotes is not None:
+        garment.design_notes = payload.designNotes.strip() or None
+    if payload.pieceRateAmount is not None:
+        garment.piece_rate_amount = round(payload.pieceRateAmount, 2)
+    if payload.dueDate is not None:
+        dt = datetime.fromisoformat(payload.dueDate.replace("Z", "+00:00"))
+        garment.due_date = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    if payload.assignedTailorId is not None:
+        garment.assigned_tailor_id = payload.assignedTailorId or None
+
+    if payload.stitchingCharge is not None:
+        garment.stitching_charge = round(payload.stitchingCharge, 2)
+        order = garment.order
+        order.subtotal = round(sum(g.stitching_charge for g in order.garments if not g.is_archived), 2)
+        shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        taxable = max(0.0, order.subtotal - order.discount_amount)
+        tax_rate = ((shop.cgst_rate + shop.sgst_rate) / 100.0) if (shop and shop.gst_enabled) else 0.0
+        order.tax_amount = round(taxable * tax_rate, 2)
+        order.total_amount = round(taxable + order.tax_amount, 2)
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="UPDATE_GARMENT",
+        entity_type="OrderGarment",
+        entity_id=garment.id,
+        summary=f"Owner updated garment {garment.garment_code} ({garment.title})",
+    )
+    db.commit()
+    return {"id": garment.id, "title": garment.title, "stitchingCharge": garment.stitching_charge}
 
 
 @router.patch("/{garment_id}/assign")

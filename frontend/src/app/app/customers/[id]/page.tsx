@@ -6,9 +6,10 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Ruler } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
-import { formatDate, formatINR } from "@/lib/utils";
+import { formatDate, formatINR, safeJsonParse } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,7 +74,7 @@ export default function CustomerDetailPage() {
   if (isLoading || !customerRes) {
     return (
       <AppShell>
-        <p className="text-sm text-[#5B626E]">Loading customer profile…</p>
+        <FashionVillaLoader label="Loading customer profile…" />
       </AppShell>
     );
   }
@@ -118,7 +119,7 @@ export default function CustomerDetailPage() {
               <p className="text-sm text-[#5B626E]">No measurements recorded yet.</p>
             ) : (
               c.measurements.map((m: any) => {
-                const parsed = JSON.parse(m.measurementsJson || "{}");
+                const parsed = safeJsonParse<Record<string, any>>(m.measurementsJson, {});
                 return (
                   <div key={m.id} className="rounded-xl border border-[#CFD6E0] bg-[#F4F6F9]/60 p-4 space-y-3">
                     <div className="flex items-center justify-between">

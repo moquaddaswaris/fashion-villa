@@ -12,6 +12,12 @@
   --sv-border: #cfd6e0;
 }
 
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   font-family: "Outfit", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   background-color: var(--sv-bg);
@@ -99,6 +105,48 @@ body {
   animation: gentleFloat 6s ease-in-out infinite;
 }
 
+@keyframes stitchSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes logoBreath {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes threadSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.fv-stitch-ring {
+  animation: stitchSpin 8s linear infinite;
+}
+
+.fv-logo-pulse {
+  animation: logoBreath 1.8s ease-in-out infinite;
+}
+
+.fv-thread-bar {
+  animation: threadSlide 1.35s ease-in-out infinite;
+}
+
 /* Native <dialog> modal best practices */
 dialog:modal {
   overscroll-behavior: contain;
@@ -149,6 +197,30 @@ textarea:user-invalid {
 :focus-visible {
   outline: 2px solid var(--sv-slate);
   outline-offset: 2px;
+}
+
+/* Clean whisper-thin dark sidebar scrollbar */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scroll-behavior: smooth;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.28);
 }
 
 @media print {

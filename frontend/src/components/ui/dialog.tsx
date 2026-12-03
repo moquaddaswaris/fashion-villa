@@ -17,12 +17,23 @@ export function ModalDialog({ open, onClose, title, children }: ModalDialogProps
 
   useEffect(() => {
     const dlg = ref.current;
-    if (!dlg) return;
-    if (open && !dlg.open) {
-      dlg.showModal();
-    } else if (!open && dlg.open) {
-      dlg.close();
+    if (!dlg || !dlg.isConnected) return;
+    try {
+      if (open && !dlg.open) {
+        dlg.showModal();
+      } else if (!open && dlg.open) {
+        dlg.close();
+      }
+    } catch {
+      // Ignore DOM state races during fast route transitions / back navigation
     }
+    return () => {
+      try {
+        if (dlg.open) dlg.close();
+      } catch {
+        // Ignore
+      }
+    };
   }, [open]);
 
   const isOutside = (e: React.PointerEvent<HTMLDialogElement>, dlg: HTMLDialogElement) => {

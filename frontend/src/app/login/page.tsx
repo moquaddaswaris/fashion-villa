@@ -88,7 +88,7 @@ export default function LoginPage() {
                     id="identifier"
                     autoComplete="username"
                     {...form.register("identifier")}
-                    placeholder="9876500001 or owner@fashionvilla.in"
+                    placeholder="9876500001 or azmat@fashionvilla.in"
                   />
                   {form.formState.errors.identifier && (
                     <p className="mt-1 text-xs text-[#A12335]">{form.formState.errors.identifier.message}</p>
@@ -131,9 +131,12 @@ export default function LoginPage() {
                 <p className="font-mono-tech mb-2.5 text-[11px] uppercase tracking-wider text-[#5B626E]">
                   Quick Demo Accounts (pw: stitch123)
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500001")}>
-                    Owner
+                    Azmat (Owner)
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500006")}>
+                    Moquaddas (Owner)
                   </Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500002")}>
                     Manager

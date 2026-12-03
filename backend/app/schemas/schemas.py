@@ -36,6 +36,7 @@ class PublicEnquiryCreate(BaseModel):
 class CustomerCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=8, max_length=20)
+    email: Optional[str] = None
     alternatePhone: Optional[str] = None
     address: Optional[str] = None
     notes: Optional[str] = None
@@ -44,6 +45,7 @@ class CustomerCreate(BaseModel):
 class CustomerUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=120)
     phone: Optional[str] = Field(default=None, min_length=8, max_length=20)
+    email: Optional[str] = None
     alternatePhone: Optional[str] = None
     address: Optional[str] = None
     notes: Optional[str] = None
@@ -102,13 +104,8 @@ class OrderCreate(BaseModel):
 class StageUpdateInput(BaseModel):
     toStage: Literal[
         "ORDER_RECEIVED",
-        "MEASUREMENTS_CONFIRMED",
-        "FABRIC_RECEIVED",
         "CUTTING",
         "STITCHING",
-        "FINISHING",
-        "TRIAL_FITTING",
-        "QUALITY_CHECK",
         "READY",
         "DELIVERED",
     ]
@@ -155,3 +152,29 @@ class ExpenseCreate(BaseModel):
     amount: float = Field(gt=0)
     method: Literal["CASH", "UPI", "BANK_TRANSFER"] = "CASH"
     expenseDate: Optional[str] = None
+
+
+class ExpenseUpdate(BaseModel):
+    category: Optional[Literal["THREAD_TRIMS", "RENT", "ELECTRICITY", "SALARY_PAYOUT", "MAINTENANCE", "OTHER"]] = None
+    description: Optional[str] = Field(default=None, min_length=2, max_length=300)
+    amount: Optional[float] = Field(default=None, gt=0)
+    method: Optional[Literal["CASH", "UPI", "BANK_TRANSFER"]] = None
+
+
+class OrderUpdate(BaseModel):
+    dueDate: Optional[str] = None
+    priority: Optional[Literal["NORMAL", "URGENT"]] = None
+    status: Optional[Literal["OPEN", "IN_PROGRESS", "READY", "DELIVERED", "CANCELLED"]] = None
+    discountAmount: Optional[float] = Field(default=None, ge=0)
+    discountReason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class GarmentUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    garmentType: Optional[str] = None
+    designNotes: Optional[str] = None
+    stitchingCharge: Optional[float] = Field(default=None, ge=0)
+    pieceRateAmount: Optional[float] = Field(default=None, ge=0)
+    dueDate: Optional[str] = None
+    assignedTailorId: Optional[str] = None

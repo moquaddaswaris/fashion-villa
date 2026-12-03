@@ -32,6 +32,12 @@ export default function SettingsPage() {
     queryFn: () => apiRequest<{ notifications: any[] }>("/api/settings/notifications"),
   });
 
+  const [shopName, setShopName] = useState("Fashion Villa");
+  const [brandName, setBrandName] = useState("StitchVilla");
+  const [tagline, setTagline] = useState("We Make According To Your Choice");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstin, setGstin] = useState("");
   const [cgstRate, setCgstRate] = useState("2.5");
@@ -43,6 +49,12 @@ export default function SettingsPage() {
   useEffect(() => {
     const s = settingsRes?.settings;
     if (!s) return;
+    setShopName(s.shopName || "Fashion Villa");
+    setBrandName(s.brandName || "StitchVilla");
+    setTagline(s.tagline || "We Make According To Your Choice");
+    setPhone(s.phone || "");
+    setEmail(s.email || "");
+    setAddress(s.address || "");
     setGstEnabled(Boolean(s.gstEnabled));
     setGstin(s.gstin || "");
     setCgstRate(String(s.cgstRate));
@@ -57,6 +69,12 @@ export default function SettingsPage() {
       apiRequest("/api/settings", {
         method: "PATCH",
         body: JSON.stringify({
+          shopName,
+          brandName,
+          tagline,
+          phone,
+          email,
+          address,
           gstEnabled,
           gstin,
           cgstRate: Number(cgstRate),
@@ -68,11 +86,14 @@ export default function SettingsPage() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["shop-settings"] });
+      qc.invalidateQueries({ queryKey: ["public-info"] });
       qc.invalidateQueries({ queryKey: ["audit-logs"] });
       notify("Shop settings updated");
     },
     onError: (err: Error) => notify(err.message, "error"),
   });
+
+  const isOwner = user?.role === "OWNER";
 
   return (
     <AppShell>
@@ -80,12 +101,12 @@ export default function SettingsPage() {
         <div>
           <h1 className="font-display text-3xl font-bold">{tr("settings", lang)}</h1>
           <p className="text-sm text-[#5B626E]">
-            GST configuration, manager approval caps, messaging log & immutable audit log
+            Owner controls for shop profile, GST, manager limits, email delivery log &amp; audit trail
           </p>
         </div>
 
         <Card>
-          <CardHeader><CardTitle>Shop Configuration (GST, Pay Model & Manager Limits)</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Shop Profile, GST &amp; Manager Caps</CardTitle></CardHeader>
           <CardContent>
             <form
               onSubmit={(e) => {
@@ -94,11 +115,36 @@ export default function SettingsPage() {
               }}
               className="grid gap-4 sm:grid-cols-3"
             >
-              <label className="sm:col-span-3 inline-flex items-center gap-2 text-sm font-medium">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Shop Name</label>
+                <Input value={shopName} disabled={!isOwner} onChange={(e) => setShopName(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">System Name</label>
+                <Input value={brandName} disabled={!isOwner} onChange={(e) => setBrandName(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Tagline</label>
+                <Input value={tagline} disabled={!isOwner} onChange={(e) => setTagline(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Shop Phone</label>
+                <Input value={phone} disabled={!isOwner} onChange={(e) => setPhone(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Shop Email</label>
+                <Input type="email" value={email} disabled={!isOwner} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Shop Address</label>
+                <Input value={address} disabled={!isOwner} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+
+              <label className="sm:col-span-3 inline-flex items-center gap-2 text-sm font-medium pt-2 border-t border-dashed border-[#CFD6E0]">
                 <input
                   type="checkbox"
                   checked={gstEnabled}
-                  disabled={user?.role !== "OWNER"}
+                  disabled={!isOwner}
                   onChange={(e) => setGstEnabled(e.target.checked)}
                   className="h-4 w-4 accent-[#1E3246]"
                 />
@@ -107,18 +153,18 @@ export default function SettingsPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium">GSTIN</label>
-                <Input value={gstin} disabled={user?.role !== "OWNER"} onChange={(e) => setGstin(e.target.value)} placeholder="08AABCU9603R1ZM" />
+                <Input value={gstin} disabled={!isOwner} onChange={(e) => setGstin(e.target.value)} placeholder="08AABCU9603R1ZM" />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">CGST % / SGST %</label>
                 <div className="flex gap-2">
-                  <Input type="number" step="0.5" value={cgstRate} disabled={user?.role !== "OWNER"} onChange={(e) => setCgstRate(e.target.value)} />
-                  <Input type="number" step="0.5" value={sgstRate} disabled={user?.role !== "OWNER"} onChange={(e) => setSgstRate(e.target.value)} />
+                  <Input type="number" step="0.5" value={cgstRate} disabled={!isOwner} onChange={(e) => setCgstRate(e.target.value)} />
+                  <Input type="number" step="0.5" value={sgstRate} disabled={!isOwner} onChange={(e) => setSgstRate(e.target.value)} />
                 </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Default Tailor Pay Model</label>
-                <Select value={payModel} disabled={user?.role !== "OWNER"} onChange={(e) => setPayModel(e.target.value)}>
+                <Select value={payModel} disabled={!isOwner} onChange={(e) => setPayModel(e.target.value)}>
                   <option value="BOTH">Salary + Piece Rate</option>
                   <option value="SALARY">Salary Only</option>
                   <option value="PIECE_RATE">Piece Rate Only</option>
@@ -126,17 +172,17 @@ export default function SettingsPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Manager Max Discount (%)</label>
-                <Input type="number" value={maxDiscount} disabled={user?.role !== "OWNER"} onChange={(e) => setMaxDiscount(e.target.value)} />
+                <Input type="number" value={maxDiscount} disabled={!isOwner} onChange={(e) => setMaxDiscount(e.target.value)} />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Manager Max Refund (₹)</label>
-                <Input type="number" value={maxRefund} disabled={user?.role !== "OWNER"} onChange={(e) => setMaxRefund(e.target.value)} />
+                <Input type="number" value={maxRefund} disabled={!isOwner} onChange={(e) => setMaxRefund(e.target.value)} />
               </div>
 
-              {user?.role === "OWNER" && (
+              {isOwner && (
                 <div className="sm:col-span-3 flex justify-end">
                   <Button type="submit" variant="accent" disabled={saveMutation.isPending}>
-                    Save Settings
+                    Save All Settings
                   </Button>
                 </div>
               )}
@@ -144,7 +190,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        {user?.role === "OWNER" && (
+        {isOwner && (
           <Card>
             <CardHeader><CardTitle>Immutable Audit Log</CardTitle></CardHeader>
             <CardContent className="space-y-2 max-h-96 overflow-y-auto">
@@ -164,12 +210,12 @@ export default function SettingsPage() {
         )}
 
         <Card>
-          <CardHeader><CardTitle>WhatsApp / SMS / Email Notification Queue</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Email Delivery Log</CardTitle></CardHeader>
           <CardContent className="space-y-2 max-h-72 overflow-y-auto">
-            {(notifRes?.notifications || []).map((n) => (
+            {(notifRes?.notifications || []).filter((n) => n.channel === "EMAIL").map((n) => (
               <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] py-2 text-xs">
                 <div>
-                  <Badge tone="info">{n.channel}</Badge>{" "}
+                  <Badge tone="info">EMAIL</Badge>{" "}
                   <strong>{n.recipient}</strong>: {n.message}
                 </div>
                 <Badge tone={n.status.startsWith("SENT") ? "success" : "accent"}>{n.status}</Badge>
