@@ -4,9 +4,10 @@
   "private": true,
   "description": "StitchVilla - Fashion Villa Tailoring Management System (Next.js + FastAPI)",
   "scripts": {
-    "dev:backend": "python -m uvicorn app.main:app --reload --port 8000 --app-dir backend",
+    "dev": "npm --prefix frontend run dev",
+    "dev:backend": "backend\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --app-dir backend",
     "dev:frontend": "npm --prefix frontend run dev",
     "build:frontend": "npm --prefix frontend run build",
-    "test:backend": "python -m pytest backend/tests -v"
+    "test:backend": "backend\\.venv\\Scripts\\python -m pytest backend/tests -v"
   }
 }
