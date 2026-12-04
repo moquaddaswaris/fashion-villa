@@ -45,8 +45,8 @@ export default function ProductionBoardPage() {
         method: "PATCH",
         body: JSON.stringify({ toStage, reworkReason: reason || null }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["garments"] });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["garments"] });
       setReworkModal(null);
       setReworkReason("");
       notify("Production stage updated");
@@ -137,16 +137,23 @@ export default function ProductionBoardPage() {
                     )}
 
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {nextStage && (
-                        <Button
-                          variant="accent"
-                          size="sm"
-                          onClick={() => stageMutation.mutate({ id: g.id, toStage: nextStage })}
-                        >
-                          {STAGE_LABELS[nextStage][lang === "HI" ? "hi" : "en"]}
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                      {nextStage && (() => {
+                        const isUpdatingThis =
+                          stageMutation.isPending && stageMutation.variables?.id === g.id;
+                        return (
+                          <Button
+                            variant="accent"
+                            size="sm"
+                            disabled={stageMutation.isPending}
+                            loading={isUpdatingThis}
+                            loadingText="Updating…"
+                            onClick={() => stageMutation.mutate({ id: g.id, toStage: nextStage })}
+                          >
+                            {STAGE_LABELS[nextStage][lang === "HI" ? "hi" : "en"]}
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                        );
+                      })()}
                       {prevStage && (
                         <Button
                           variant="outline"
@@ -187,7 +194,9 @@ export default function ProductionBoardPage() {
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setReworkModal(null)}>Cancel</Button>
-            <Button type="submit" variant="destructive">Confirm Rework</Button>
+            <Button type="submit" variant="destructive" loading={stageMutation.isPending} loadingText="Saving…">
+              Confirm Rework
+            </Button>
           </div>
         </form>
       </ModalDialog>

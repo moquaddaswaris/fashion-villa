@@ -56,9 +56,11 @@ export default function OrdersPage() {
         method: "PATCH",
         body: JSON.stringify({ toStage }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["orders"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+      ]);
       notify("Stage updated");
     },
     onError: (err: Error) => notify(err.message, "error"),
@@ -242,17 +244,29 @@ export default function OrdersPage() {
                             <Badge tone={g.stage === "READY" || g.stage === "DELIVERED" ? "success" : "info"}>
                               {STAGE_LABELS[g.stage as GarmentStage]?.[lang === "HI" ? "hi" : "en"] || g.stage}
                             </Badge>
-                            {nextStage && (
-                              <button
-                                type="button"
-                                disabled={stageMutation.isPending}
-                                onClick={() => stageMutation.mutate({ garmentId: g.id, toStage: nextStage })}
-                                className="inline-flex items-center gap-1 rounded-full bg-[#111418] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#1E3246] cursor-pointer"
-                              >
-                                Next: {STAGE_LABELS[nextStage][lang === "HI" ? "hi" : "en"]}
-                                <ArrowRight className="h-3 w-3" />
-                              </button>
-                            )}
+                            {nextStage && (() => {
+                              const isUpdatingThis =
+                                stageMutation.isPending && stageMutation.variables?.garmentId === g.id;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={stageMutation.isPending}
+                                  aria-busy={isUpdatingThis || undefined}
+                                  data-fv-loading={isUpdatingThis ? "true" : undefined}
+                                  data-fv-spinner={isUpdatingThis ? "react" : undefined}
+                                  onClick={() => stageMutation.mutate({ garmentId: g.id, toStage: nextStage })}
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-[#111418] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#1E3246] disabled:opacity-60 cursor-pointer active:scale-[0.97] transition-all"
+                                >
+                                  {isUpdatingThis && <progress aria-hidden="true" className="fv-btn-spinner" />}
+                                  <span>
+                                    {isUpdatingThis
+                                      ? "Updating…"
+                                      : `Next: ${STAGE_LABELS[nextStage][lang === "HI" ? "hi" : "en"]}`}
+                                  </span>
+                                  {!isUpdatingThis && <ArrowRight className="h-3 w-3" />}
+                                </button>
+                              );
+                            })()}
                           </div>
                         );
                       })}

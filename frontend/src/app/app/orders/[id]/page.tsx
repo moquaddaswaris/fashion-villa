@@ -66,8 +66,8 @@ export default function OrderDetailPage() {
         method: "PATCH",
         body: JSON.stringify({ toStage, reworkReason: reason || null }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["order", params.id] });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["order", params.id] });
       setReworkTarget(null);
       setReworkReason("");
       notify("Garment stage updated");
@@ -321,6 +321,7 @@ export default function OrderDetailPage() {
                     <Select
                       aria-label={`Change stage for ${g.garmentCode}`}
                       value={g.stage}
+                      disabled={stageMutation.isPending}
                       onChange={(e) => {
                         const target = e.target.value;
                         const targetIdx = GARMENT_STAGES.indexOf(target as GarmentStage);
@@ -342,6 +343,12 @@ export default function OrderDetailPage() {
                         </option>
                       ))}
                     </Select>
+
+                    {stageMutation.isPending && stageMutation.variables?.id === g.id && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3246]">
+                        <progress aria-hidden="true" className="fv-btn-spinner" /> Updating…
+                      </span>
+                    )}
 
                     {stageIdx > 0 && (
                       <Button
@@ -478,7 +485,7 @@ export default function OrderDetailPage() {
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setReworkTarget(null)}>Cancel</Button>
-            <Button type="submit" variant="destructive" disabled={stageMutation.isPending}>
+            <Button type="submit" variant="destructive" loading={stageMutation.isPending} loadingText="Saving…">
               Confirm Rework
             </Button>
           </div>

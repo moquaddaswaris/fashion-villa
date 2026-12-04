@@ -46,8 +46,8 @@ export default function DashboardPage() {
         method: "PATCH",
         body: JSON.stringify({ toStage }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
       notify(lang === "HI" ? "चरण अपडेट हो गया" : "Stage updated");
     },
     onError: (err: Error) => notify(err.message, "error"),
@@ -152,6 +152,8 @@ export default function DashboardPage() {
                           variant="accent"
                           size="sm"
                           disabled={advanceMutation.isPending}
+                          loading={advanceMutation.isPending && advanceMutation.variables?.id === g.id}
+                          loadingText="Updating…"
                           onClick={() => advanceMutation.mutate({ id: g.id, toStage: nextStage })}
                         >
                           {tr("nextStage", lang)}:{" "}

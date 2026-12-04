@@ -5,6 +5,7 @@ const activeTimers = new WeakMap<HTMLElement, number>();
 const pressTimers = new WeakMap<HTMLElement, number>();
 
 let syncTriggerEl: HTMLElement | null = null;
+let lastClickTrigger: { el: HTMLElement; ts: number } | null = null;
 let lastSubmitTrigger: { el: HTMLElement; ts: number } | null = null;
 let globalBusyCount = 0;
 
@@ -38,6 +39,7 @@ export function flashPressedState(el: HTMLElement | null) {
 export function captureActionTrigger(el: HTMLElement | null) {
   if (!el) return;
   syncTriggerEl = el;
+  lastClickTrigger = { el, ts: performance.now() };
   flashPressedState(el);
   queueMicrotask(() => {
     if (syncTriggerEl === el) {
@@ -59,15 +61,18 @@ export function consumeApiTrigger(method?: string): HTMLElement | null {
     return syncTriggerEl;
   }
   const upper = (method || "GET").toUpperCase();
-  if (
-    upper !== "GET" &&
-    lastSubmitTrigger &&
-    lastSubmitTrigger.el.isConnected &&
-    performance.now() - lastSubmitTrigger.ts < 350
-  ) {
-    const el = lastSubmitTrigger.el;
-    lastSubmitTrigger = null;
-    return el;
+  if (upper !== "GET") {
+    const now = performance.now();
+    if (lastSubmitTrigger && lastSubmitTrigger.el.isConnected && now - lastSubmitTrigger.ts < 350) {
+      const el = lastSubmitTrigger.el;
+      lastSubmitTrigger = null;
+      return el;
+    }
+    if (lastClickTrigger && lastClickTrigger.el.isConnected && now - lastClickTrigger.ts < 350) {
+      const el = lastClickTrigger.el;
+      lastClickTrigger = null;
+      return el;
+    }
   }
   return null;
 }
