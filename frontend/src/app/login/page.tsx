@@ -118,8 +118,8 @@ export default function LoginPage() {
                   )}
                 </div>
 
-                <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
-                  {form.formState.isSubmitting ? "Signing in…" : "Sign In to StitchVilla"}
+                <Button type="submit" className="w-full" loading={form.formState.isSubmitting} loadingText="Signing in…">
+                  Sign In to StitchVilla
                 </Button>
               </form>
             </CardContent>

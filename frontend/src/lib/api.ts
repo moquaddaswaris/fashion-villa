@@ -1,3 +1,5 @@
+import { beginTriggerLoading, consumeApiTrigger, endTriggerLoading } from "@/lib/action-feedback";
+
 const ACCESS_KEY = "stitchvilla_access_token";
 const REFRESH_KEY = "stitchvilla_refresh_token";
 
@@ -39,43 +41,50 @@ async function tryRefresh(): Promise<string | null> {
 }
 
 export async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  const makeHeaders = (token: string | null) => {
-    const h = new Headers(options.headers || {});
-    if (!(options.body instanceof FormData) && !h.has("Content-Type")) {
-      h.set("Content-Type", "application/json");
+  const triggerEl = typeof window !== "undefined" ? consumeApiTrigger(options.method) : null;
+  if (triggerEl) beginTriggerLoading(triggerEl);
+
+  try {
+    const makeHeaders = (token: string | null) => {
+      const h = new Headers(options.headers || {});
+      if (!(options.body instanceof FormData) && !h.has("Content-Type")) {
+        h.set("Content-Type", "application/json");
+      }
+      if (token) h.set("Authorization", `Bearer ${token}`);
+      return h;
+    };
+
+    let token = getAccessToken();
+    let res = await fetch(`${API_BASE}${path}`, { ...options, headers: makeHeaders(token) });
+
+    if (res.status === 401 && !path.includes("/api/auth/login") && !path.includes("/api/auth/refresh")) {
+      const newToken = await tryRefresh();
+      if (newToken) {
+        res = await fetch(`${API_BASE}${path}`, { ...options, headers: makeHeaders(newToken) });
+      }
     }
-    if (token) h.set("Authorization", `Bearer ${token}`);
-    return h;
-  };
 
-  let token = getAccessToken();
-  let res = await fetch(`${API_BASE}${path}`, { ...options, headers: makeHeaders(token) });
-
-  if (res.status === 401 && !path.includes("/api/auth/login") && !path.includes("/api/auth/refresh")) {
-    const newToken = await tryRefresh();
-    if (newToken) {
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers: makeHeaders(newToken) });
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      try {
+        const err = await res.json();
+        msg = err.detail || err.error || msg;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
     }
-  }
 
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
-    try {
-      const err = await res.json();
-      msg = err.detail || err.error || msg;
-    } catch {
-      // ignore
+    const ct = res.headers.get("content-type") || "";
+    if (ct.includes("application/pdf") || ct.includes("spreadsheetml")) {
+      return (await res.blob()) as unknown as T;
     }
-    throw new Error(msg);
+    if (ct.includes("text/csv")) {
+      return (await res.text()) as unknown as T;
+    }
+    return (await res.json()) as T;
+  } finally {
+    if (triggerEl) endTriggerLoading(triggerEl);
   }
-
-  const ct = res.headers.get("content-type") || "";
-  if (ct.includes("application/pdf") || ct.includes("spreadsheetml")) {
-    return (await res.blob()) as unknown as T;
-  }
-  if (ct.includes("text/csv")) {
-    return (await res.text()) as unknown as T;
-  }
-  return (await res.json()) as T;
 }
 

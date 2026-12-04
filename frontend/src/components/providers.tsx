@@ -1,8 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiRequest, getAccessToken, getRefreshToken, setTokens } from "@/lib/api";
+import {
+  beginTriggerLoading,
+  captureActionTrigger,
+  captureFormTrigger,
+  forceClearTriggerLoading,
+  subscribeGlobalActionBusy,
+} from "@/lib/action-feedback";
 import type { Lang, Role } from "@/lib/i18n";
 
 export interface AuthUser {
@@ -47,6 +55,88 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [lang, setLangState] = useState<Lang>("EN");
   const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [navBusy, setNavBusy] = useState(false);
+  const activeNavTriggerRef = useRef<HTMLElement | null>(null);
+  const navSafetyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return subscribeGlobalActionBusy(setActionBusy);
+  }, []);
+
+  useEffect(() => {
+    const clearNav = () => {
+      if (navSafetyTimerRef.current) {
+        window.clearTimeout(navSafetyTimerRef.current);
+        navSafetyTimerRef.current = null;
+      }
+      if (activeNavTriggerRef.current) {
+        forceClearTriggerLoading(activeNavTriggerRef.current);
+        activeNavTriggerRef.current = null;
+      }
+      setNavBusy(false);
+    };
+
+    const handleClickCapture = (event: MouseEvent) => {
+      if (!event.isTrusted || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      const interactive = target?.closest<HTMLElement>("button, [role='button'], a[href]");
+      if (!interactive) return;
+      if ((interactive as HTMLButtonElement).disabled || interactive.getAttribute("aria-disabled") === "true") {
+        return;
+      }
+
+      captureActionTrigger(interactive);
+
+      if (interactive.tagName === "A") {
+        const anchor = interactive as HTMLAnchorElement;
+        if (
+          anchor.target === "_blank" ||
+          anchor.hasAttribute("download") ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        try {
+          const nextUrl = new URL(anchor.href, window.location.href);
+          if (
+            nextUrl.origin === window.location.origin &&
+            (nextUrl.pathname !== window.location.pathname || nextUrl.search !== window.location.search)
+          ) {
+            clearNav();
+            activeNavTriggerRef.current = anchor;
+            beginTriggerLoading(anchor);
+            setNavBusy(true);
+            navSafetyTimerRef.current = window.setTimeout(clearNav, 8000);
+          }
+        } catch {
+          // ignore malformed href
+        }
+      }
+    };
+
+    const handleSubmitCapture = (event: SubmitEvent) => {
+      if (!event.isTrusted) return;
+      const formEl = event.target as HTMLFormElement | null;
+      if (!formEl) return;
+      captureFormTrigger(formEl, (event.submitter as HTMLElement | null) || null);
+    };
+
+    const handleRouteSettled = () => clearNav();
+
+    document.addEventListener("click", handleClickCapture, true);
+    document.addEventListener("submit", handleSubmitCapture, true);
+    window.addEventListener("fv:route-settled", handleRouteSettled);
+    return () => {
+      document.removeEventListener("click", handleClickCapture, true);
+      document.removeEventListener("submit", handleSubmitCapture, true);
+      window.removeEventListener("fv:route-settled", handleRouteSettled);
+      clearNav();
+    };
+  }, []);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -117,6 +207,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={{ user, loading, lang, setLang, login, logout, notify }}>
+        <Suspense fallback={null}>
+          <RouteTransitionWatcher />
+        </Suspense>
+        {(actionBusy || navBusy) && (
+          <div aria-hidden="true" className="fv-top-progress pointer-events-none fixed inset-x-0 top-0 z-[70]" />
+        )}
         {children}
         {toast && (
           <div
@@ -140,4 +236,16 @@ export function useAuth() {
   const ctx = React.useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside Providers");
   return ctx;
+}
+
+function RouteTransitionWatcher() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchKey = searchParams?.toString() || "";
+
+  useEffect(() => {
+    window.dispatchEvent(new Event("fv:route-settled"));
+  }, [pathname, searchKey]);
+
+  return null;
 }

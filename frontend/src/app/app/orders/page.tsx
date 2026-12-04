@@ -331,8 +331,8 @@ export default function OrdersPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setPayOrder(null)}>Cancel</Button>
-            <Button type="submit" variant="accent" disabled={payMutation.isPending}>
-              {payMutation.isPending ? "Saving…" : "Record Payment"}
+            <Button type="submit" variant="accent" loading={payMutation.isPending} loadingText="Saving…">
+              Record Payment
             </Button>
           </div>
         </form>

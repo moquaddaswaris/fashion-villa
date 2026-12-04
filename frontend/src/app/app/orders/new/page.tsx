@@ -630,8 +630,8 @@ function NewOrderInner() {
                 <p className="text-lg font-bold text-[#A12335]">{formatINR(estimatedBalance)}</p>
               </div>
             </div>
-            <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto" disabled={createOrder.isPending}>
-              {createOrder.isPending ? "Creating Order…" : `Create Order (${formatINR(estimatedTotal)})`}
+            <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto" loading={createOrder.isPending} loadingText="Creating Order…">
+              {`Create Order (${formatINR(estimatedTotal)})`}
             </Button>
           </CardContent>
         </Card>

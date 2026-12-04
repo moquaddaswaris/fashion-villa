@@ -632,8 +632,8 @@ export default function PublicHomePage() {
                     <p className="text-xs text-[#5B626E]">
                       Sent straight to Fashion Villa’s reception desk.
                     </p>
-                    <Button type="submit" disabled={apptForm.formState.isSubmitting}>
-                      {apptForm.formState.isSubmitting ? "Reserving…" : "Confirm Appointment"}
+                    <Button type="submit" loading={apptForm.formState.isSubmitting} loadingText="Reserving…">
+                      Confirm Appointment
                     </Button>
                   </div>
                 </form>
@@ -686,7 +686,7 @@ export default function PublicHomePage() {
                       </label>
                       <Textarea id="enq-msg" {...enqForm.register("message")} placeholder="Share garment count & event date…" />
                     </div>
-                    <Button type="submit" variant="accent" className="w-full" disabled={enqForm.formState.isSubmitting}>
+                    <Button type="submit" variant="accent" className="w-full" loading={enqForm.formState.isSubmitting} loadingText="Sending…">
                       Send Enquiry
                     </Button>
                   </form>
