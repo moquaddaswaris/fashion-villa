@@ -51,14 +51,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
-if settings.frontend_url and settings.frontend_url not in origins:
-    origins.append(settings.frontend_url)
+origins = [o.strip().rstrip("/") for o in settings.allowed_origins.split(",") if o.strip()]
+if settings.frontend_url:
+    clean_frontend = settings.frontend_url.strip().rstrip("/")
+    if clean_frontend and clean_frontend not in origins:
+        origins.append(clean_frontend)
 
 app.add_middleware(SecurityAndRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"^https://(fasion|fashion)-villa[a-zA-Z0-9-]*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
