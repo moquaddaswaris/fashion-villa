@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.constants import compute_ledger_summary
 from app.core.database import get_db
@@ -26,6 +26,7 @@ def list_payments(
 
     entries = (
         db.query(PaymentLedger)
+        .options(joinedload(PaymentLedger.order).joinedload(Order.customer))
         .filter(PaymentLedger.created_at >= since)
         .order_by(PaymentLedger.created_at.desc())
         .all()

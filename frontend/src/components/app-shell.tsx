@@ -17,7 +17,6 @@ import {
   PlusCircle,
   Scissors,
   Settings,
-  Shirt,
   UserCog,
   Users,
   X,
@@ -38,10 +37,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/app", key: "dashboard", icon: LayoutDashboard, roles: ["OWNER", "MANAGER", "TAILOR"] },
   { href: "/app/orders/new", key: "newOrder", icon: PlusCircle, roles: ["OWNER", "MANAGER"] },
   { href: "/app/orders", key: "orders", icon: ClipboardList, roles: ["OWNER", "MANAGER"] },
-  { href: "/app/customers", key: "customers", icon: Users, roles: ["OWNER", "MANAGER"] },
   { href: "/app/production", key: "production", icon: Scissors, roles: ["OWNER", "MANAGER", "TAILOR"] },
-  { href: "/app/fabric", key: "fabric", icon: Shirt, roles: ["OWNER", "MANAGER", "TAILOR"] },
   { href: "/app/billing", key: "billing", icon: IndianRupee, roles: ["OWNER", "MANAGER"] },
+  { href: "/app/customers", key: "customers", icon: Users, roles: ["OWNER", "MANAGER"] },
   { href: "/app/appointments", key: "appointments", icon: Calendar, roles: ["OWNER", "MANAGER"] },
   { href: "/app/catalogue", key: "catalogue", icon: BookOpen, roles: ["OWNER", "MANAGER"] },
   { href: "/app/staff", key: "staff", icon: UserCog, roles: ["OWNER", "MANAGER"] },
@@ -66,16 +64,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
-  const dailyKeys: DictKey[] = ["dashboard", "newOrder", "orders", "customers", "production", "fabric", "billing"];
+  const dailyKeys: DictKey[] = ["dashboard", "newOrder", "orders", "customers", "production", "billing"];
   const dailyNav = visibleNav.filter((item) => dailyKeys.includes(item.key));
   const manageNav = visibleNav.filter((item) => !dailyKeys.includes(item.key));
 
+  const isNavActive = (href: string) => {
+    if (href === "/app") return pathname === "/app";
+    if (href === "/app/orders") {
+      return pathname === "/app/orders" || (pathname.startsWith("/app/orders/") && pathname !== "/app/orders/new");
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
   const renderNavLink = (item: NavItem) => {
     const Icon = item.icon;
-    const active =
-      item.href === "/app"
-        ? pathname === "/app"
-        : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    const active = isNavActive(item.href);
     return (
       <Link
         key={item.href}
@@ -265,10 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           {mobileQuickTabs.map((item) => {
             const Icon = item.icon;
-            const active =
-              item.href === "/app"
-                ? pathname === "/app"
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isNavActive(item.href);
             return (
               <Link
                 key={item.href}
@@ -304,7 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="text-xs text-[#5B626E]">• We Make According To Your Choice</span>
             </div>
             <p className="text-xs text-[#5B626E]">
-              Owners: Azmat Shah Warsi &amp; Moquaddas Tanweer Waris
+              Simple Tailoring Orders, Stitching Tracker &amp; Billing
             </p>
           </div>
         </footer>

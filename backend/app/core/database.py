@@ -8,11 +8,13 @@ connect_args = {"check_same_thread": False, "timeout": 15} if is_sqlite else {}
 
 engine_kwargs = {
     "connect_args": connect_args,
-    "pool_pre_ping": True,
+    "pool_pre_ping": is_sqlite,
 }
 if not is_sqlite:
     engine_kwargs["pool_size"] = 10
     engine_kwargs["max_overflow"] = 20
+    engine_kwargs["pool_recycle"] = 180
+    engine_kwargs["pool_timeout"] = 20
 
 engine = create_engine(settings.database_url, **engine_kwargs)
 

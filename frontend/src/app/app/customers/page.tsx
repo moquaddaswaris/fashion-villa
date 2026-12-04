@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Archive, Plus, Search, UserPlus } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Plus, Search, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
@@ -31,11 +31,15 @@ export default function CustomersPage() {
   const { lang, notify } = useAuth();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [openAdd, setOpenAdd] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["customers", search],
-    queryFn: () => apiRequest<{ customers: any[] }>(`/api/customers?q=${encodeURIComponent(search)}`),
+    queryKey: ["customers", search, page],
+    queryFn: () =>
+      apiRequest<{ customers: any[]; total: number; page: number; totalPages: number }>(
+        `/api/customers?q=${encodeURIComponent(search)}&page=${page}&pageSize=20`
+      ),
   });
 
   const form = useForm<z.infer<typeof customerSchema>>({
@@ -78,17 +82,23 @@ export default function CustomersPage() {
           </Button>
         </div>
 
-        <search className="block">
-          <div className="relative max-w-md">
+        <search className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
             <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#7E8794]" />
             <Input
               type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search by name, mobile, or CUS-2026-..."
               className="pl-9"
             />
           </div>
+          <span className="text-xs font-medium text-[#5B626E]">
+            {data?.total ?? (data?.customers || []).length} total registered customer(s)
+          </span>
         </search>
 
         <Card>
@@ -158,6 +168,32 @@ export default function CustomersPage() {
             </div>
           </CardContent>
         </Card>
+
+        {(data?.totalPages ?? 1) > 1 && (
+          <div className="flex items-center justify-between pt-1">
+            <p className="text-xs text-[#5B626E]">
+              Page {page} of {data?.totalPages} ({data?.total} customers)
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-4 w-4" /> Prev
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page >= (data?.totalPages ?? 1)}
+                onClick={() => setPage((p) => Math.min(data?.totalPages ?? 1, p + 1))}
+              >
+                Next <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <ModalDialog open={openAdd} onClose={() => setOpenAdd(false)} title="Register New Customer">
@@ -184,7 +220,7 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="c-addr" className="mb-1 block text-sm font-medium">Address</label>
-            <Textarea id="c-addr" {...form.register("address")} placeholder="Street, locality, city" />
+            <Textarea id="c-addr" {...form.register("address")} placeholder="Gaya, Bihar" />
           </div>
           <div>
             <label htmlFor="c-notes" className="mb-1 block text-sm font-medium">Fit / Style Notes</label>

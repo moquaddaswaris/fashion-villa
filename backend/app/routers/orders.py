@@ -2,8 +2,8 @@ import base64
 import json
 from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import settings
 from app.core.constants import compute_ledger_summary, get_template
@@ -12,6 +12,7 @@ from app.core.security import require_roles
 from app.models.models import (
     Customer,
     FabricRecord,
+    MeasurementProfile,
     Order,
     OrderGarment,
     PaymentLedger,
@@ -22,7 +23,11 @@ from app.models.models import (
 from app.schemas.schemas import OrderCreate, OrderUpdate
 from app.services.audit import log_audit
 from app.services.notifications import dispatch_email_task
-from app.services.numbering import generate_next_order_number, generate_next_receipt_number
+from app.services.numbering import (
+    generate_next_customer_code,
+    generate_next_order_number,
+    generate_next_receipt_number,
+)
 from app.services.pdf_service import generate_order_qr_png_bytes, generate_order_slip_pdf
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -37,6 +42,8 @@ def _parse_dt(val: str) -> datetime:
 def list_orders(
     q: str = Query(default=""),
     status: str = Query(default=""),
+    page: int = Query(default=1, ge=1),
+    pageSize: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
@@ -44,6 +51,10 @@ def list_orders(
         orders = (
             db.query(Order)
             .join(OrderGarment)
+            .options(
+                joinedload(Order.customer),
+                selectinload(Order.garments),
+            )
             .filter(
                 Order.is_archived == False,  # noqa: E712
                 OrderGarment.assigned_tailor_id == current_user.id,
@@ -75,22 +86,63 @@ def list_orders(
                     ],
                 }
                 for o in orders
-            ]
+            ],
+            "total": len(orders),
+            "page": 1,
+            "pageSize": len(orders) or pageSize,
+            "totalPages": 1,
         }
 
-    query = db.query(Order).join(Customer).filter(Order.is_archived == False)  # noqa: E712
+    filters = [Order.is_archived == False]  # noqa: E712
     if status.strip():
-        query = query.filter(Order.status == status.strip())
+        filters.append(Order.status == status.strip())
     term = q.strip()
     if term:
-        query = query.filter(
+        filters.append(
             or_(
                 Order.order_number.ilike(f"%{term}%"),
                 Customer.name.ilike(f"%{term}%"),
                 Customer.phone.ilike(f"%{term}%"),
             )
         )
-    orders = query.order_by(Order.created_at.desc()).all()
+
+    base_q = db.query(Order.id).join(Customer).filter(*filters)
+    total = base_q.count()
+    page_ids = [
+        r[0]
+        for r in base_q.order_by(Order.created_at.desc())
+        .offset((page - 1) * pageSize)
+        .limit(pageSize)
+        .all()
+    ]
+
+    if not page_ids:
+        return {
+            "orders": [],
+            "total": total,
+            "page": page,
+            "pageSize": pageSize,
+            "totalPages": max(1, (total + pageSize - 1) // pageSize),
+        }
+
+    orders = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            joinedload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            joinedload(Order.payments),
+        )
+        .filter(Order.id.in_(page_ids))
+        .order_by(Order.created_at.desc())
+        .all()
+    )
+    seen_ids = set()
+    unique_orders = []
+    for o in orders:
+        if o.id not in seen_ids:
+            seen_ids.add(o.id)
+            unique_orders.append(o)
+    orders = unique_orders
     return {
         "orders": [
             {
@@ -125,11 +177,15 @@ def list_orders(
                     for g in o.garments
                     if not g.is_archived
                 ],
-                "fabricCount": len([f for f in o.fabrics if not f.is_archived]),
+                "fabricCount": 0,
                 "ledger": compute_ledger_summary(o.total_amount, o.payments),
             }
             for o in orders
-        ]
+        ],
+        "total": total,
+        "page": page,
+        "pageSize": pageSize,
+        "totalPages": max(1, (total + pageSize - 1) // pageSize),
     }
 
 
@@ -140,13 +196,57 @@ def create_order(
     current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
-    customer = (
-        db.query(Customer)
-        .filter(Customer.id == payload.customerId, Customer.is_archived == False)  # noqa: E712
-        .first()
-    )
-    if not customer:
-        raise HTTPException(status_code=404, detail="Customer not found")
+    customer = None
+    if payload.customerId and payload.customerId.strip():
+        customer = (
+            db.query(Customer)
+            .filter(Customer.id == payload.customerId.strip(), Customer.is_archived == False)  # noqa: E712
+            .first()
+        )
+        if not customer:
+            raise HTTPException(status_code=404, detail="Customer not found")
+        if payload.customerEmail and payload.customerEmail.strip() and not customer.email:
+            customer.email = payload.customerEmail.strip().lower()
+        if payload.customerAddress and payload.customerAddress.strip() and not customer.address:
+            customer.address = payload.customerAddress.strip()
+    else:
+        phone = (payload.customerPhone or "").strip()
+        name = (payload.customerName or "").strip()
+        if len(phone) < 8 or len(name) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter customer name and valid phone number",
+            )
+        customer = db.query(Customer).filter(Customer.phone == phone).first()
+        if customer:
+            if customer.is_archived:
+                customer.is_archived = False
+                customer.archived_at = None
+            customer.name = name
+            if payload.customerEmail and payload.customerEmail.strip():
+                customer.email = payload.customerEmail.strip().lower()
+            if payload.customerAddress and payload.customerAddress.strip():
+                customer.address = payload.customerAddress.strip()
+        else:
+            customer = Customer(
+                customer_code=generate_next_customer_code(db),
+                name=name,
+                phone=phone,
+                email=payload.customerEmail.strip().lower() if payload.customerEmail and payload.customerEmail.strip() else None,
+                address=(payload.customerAddress or "Gaya, Bihar").strip() or "Gaya, Bihar",
+            )
+            db.add(customer)
+            db.flush()
+            log_audit(
+                db,
+                actor_id=current_user.id,
+                actor_role=current_user.role,
+                action="CREATE_CUSTOMER",
+                entity_type="Customer",
+                entity_id=customer.id,
+                summary=f"Registered walk-in customer {customer.name} ({customer.customer_code})",
+                after={"name": customer.name, "phone": customer.phone, "address": customer.address},
+            )
 
     shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
     subtotal = sum(g.stitchingCharge for g in payload.garments)
@@ -168,12 +268,13 @@ def create_order(
     total_amount = round(taxable + tax_amount, 2)
 
     order_number = generate_next_order_number(db)
-    has_fabric = len(payload.fabrics) > 0
+    order_dt = _parse_dt(payload.orderDate) if payload.orderDate and payload.orderDate.strip() else datetime.now(timezone.utc)
 
     order = Order(
         order_number=order_number,
         customer_id=customer.id,
         created_by_id=current_user.id,
+        order_date=order_dt,
         due_date=_parse_dt(payload.dueDate),
         priority=payload.priority,
         status="IN_PROGRESS",
@@ -190,12 +291,44 @@ def create_order(
     for idx, g in enumerate(payload.garments):
         tpl = get_template(g.garmentType)
         initial_stage = "ORDER_RECEIVED"
+        source_profile_id = g.sourceProfileId or None
+        clean_measurements = {
+            k: v for k, v in (g.measurements or {}).items() if v is not None and str(v).strip() != ""
+        }
+        if not source_profile_id and clean_measurements:
+            prev_latest = (
+                db.query(MeasurementProfile)
+                .filter(
+                    MeasurementProfile.customer_id == customer.id,
+                    MeasurementProfile.garment_type == g.garmentType,
+                    MeasurementProfile.is_latest == True,  # noqa: E712
+                )
+                .all()
+            )
+            max_ver = max([p.version for p in prev_latest], default=0)
+            for p in prev_latest:
+                p.is_latest = False
+            profile = MeasurementProfile(
+                customer_id=customer.id,
+                garment_type=g.garmentType,
+                label=g.title.strip() or tpl["en"],
+                version=max_ver + 1,
+                unit=g.unit,
+                measurements_json=json.dumps(clean_measurements),
+                recorded_by_id=current_user.id,
+                is_latest=True,
+            )
+            db.add(profile)
+            db.flush()
+            source_profile_id = profile.id
+
         snapshot = {
             "garmentType": g.garmentType,
             "templateLabel": tpl["en"],
             "unit": g.unit,
-            "capturedAt": datetime.now(timezone.utc).isoformat(),
+            "capturedAt": order_dt.isoformat(),
             "measurements": g.measurements,
+            "clothMeters": round(g.clothMeters, 2) if g.clothMeters is not None else None,
         }
         garment = OrderGarment(
             order_id=order.id,
@@ -203,7 +336,7 @@ def create_order(
             garment_type=g.garmentType,
             title=g.title.strip(),
             assigned_tailor_id=g.assignedTailorId or None,
-            source_profile_id=g.sourceProfileId or None,
+            source_profile_id=source_profile_id,
             measurement_snapshot_json=json.dumps(snapshot),
             design_notes=g.designNotes,
             stitching_charge=round(g.stitchingCharge, 2),
@@ -285,7 +418,17 @@ def get_order_detail(
     current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
-    order = db.query(Order).filter(Order.id == order_id, Order.is_archived == False).first()  # noqa: E712
+    order = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            selectinload(Order.garments).selectinload(OrderGarment.stage_logs).joinedload(StageLog.changed_by),
+            selectinload(Order.payments).joinedload(PaymentLedger.recorded_by),
+        )
+        .filter(Order.id == order_id, Order.is_archived == False)  # noqa: E712
+        .first()
+    )
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
@@ -418,7 +561,17 @@ def download_order_slip_pdf(
     _: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
-    order = db.query(Order).filter(Order.id == order_id, Order.is_archived == False).first()  # noqa: E712
+    order = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            selectinload(Order.garments).selectinload(OrderGarment.stage_logs).joinedload(StageLog.changed_by),
+            selectinload(Order.payments).joinedload(PaymentLedger.recorded_by),
+        )
+        .filter(Order.id == order_id, Order.is_archived == False)  # noqa: E712
+        .first()
+    )
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
@@ -441,7 +594,17 @@ def update_order(
     current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
-    order = db.query(Order).filter(Order.id == order_id, Order.is_archived == False).first()  # noqa: E712
+    order = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            selectinload(Order.garments).selectinload(OrderGarment.stage_logs).joinedload(StageLog.changed_by),
+            selectinload(Order.payments).joinedload(PaymentLedger.recorded_by),
+        )
+        .filter(Order.id == order_id, Order.is_archived == False)  # noqa: E712
+        .first()
+    )
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 

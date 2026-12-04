@@ -60,7 +60,7 @@ def generate_order_slip_pdf(
     c.drawRightString(
         width - 16 * mm,
         y,
-        f"Due: {order.due_date.strftime('%d %b %Y')} | Priority: {order.priority}",
+        f"Due: {order.due_date.strftime('%d %b %Y')}",
     )
 
     y -= 8 * mm
@@ -106,32 +106,25 @@ def generate_order_slip_pdf(
         c.drawString(130 * mm, y, g.stage.replace("_", " ").title()[:22])
         c.drawRightString(width - 18 * mm, y, f"{g.stitching_charge:,.2f}")
         y -= 4.5 * mm
-        if g.design_notes:
+        try:
+            import json as _json
+            _snap = _json.loads(g.measurement_snapshot_json or "{}")
+            _cloth = _snap.get("clothMeters")
+        except Exception:
+            _cloth = None
+        if _cloth or g.design_notes:
             c.setFillColor(colors.HexColor("#5B626E"))
             c.setFont("Helvetica-Oblique", 8)
-            c.drawString(56 * mm, y, f"Note: {g.design_notes[:60]}")
+            details = []
+            if _cloth:
+                details.append(f"Cloth: {_cloth}m")
+            if g.design_notes:
+                details.append(f"Note: {g.design_notes[:50]}")
+            c.drawString(56 * mm, y, " | ".join(details))
             c.setFillColor(colors.HexColor("#111418"))
             c.setFont("Helvetica", 9)
             y -= 4.5 * mm
         y -= 2 * mm
-
-    # Customer-supplied fabric custody
-    if order.fabrics:
-        y -= 5 * mm
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(16 * mm, y, "Customer-Supplied Fabric Custody")
-        y -= 5 * mm
-        c.setFont("Helvetica", 8.8)
-        for f in order.fabrics:
-            if f.is_archived:
-                continue
-            ack = f"Acknowledged by {f.acknowledged_by_name}" if f.customer_acknowledged else "Pending Ack"
-            c.drawString(
-                18 * mm,
-                y,
-                f"- {f.color} {f.fabric_type}: {f.meters_received}m received | Used {f.meters_used}m | Returned {f.meters_returned}m | [{ack}]",
-            )
-            y -= 4.8 * mm
 
     # Totals & Payments box
     y -= 8 * mm

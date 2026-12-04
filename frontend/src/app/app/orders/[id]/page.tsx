@@ -26,7 +26,6 @@ export default function OrderDetailPage() {
   const [entryType, setEntryType] = useState<"PART" | "FINAL" | "REFUND">("FINAL");
   const [method, setMethod] = useState<"UPI" | "CASH" | "CARD">("UPI");
   const [amount, setAmount] = useState("");
-  const [refNo, setRefNo] = useState("");
   const [payNotes, setPayNotes] = useState("");
 
   const [reworkTarget, setReworkTarget] = useState<{ id: string; toStage: string } | null>(null);
@@ -47,6 +46,7 @@ export default function OrderDetailPage() {
   const [gCharge, setGCharge] = useState("0");
   const [gPieceRate, setGPieceRate] = useState("0");
   const [gNotes, setGNotes] = useState("");
+  const [gClothMeters, setGClothMeters] = useState("");
   const [gTailorId, setGTailorId] = useState("");
 
   const { data: tailorsRes } = useQuery({
@@ -105,6 +105,7 @@ export default function OrderDetailPage() {
           stitchingCharge: Number(gCharge || 0),
           pieceRateAmount: Number(gPieceRate || 0),
           designNotes: gNotes,
+          clothMeters: gClothMeters.trim() ? Number(gClothMeters) : null,
           assignedTailorId: gTailorId,
         }),
       }),
@@ -125,7 +126,6 @@ export default function OrderDetailPage() {
           entryType,
           method,
           amount: Number(amount),
-          referenceNo: refNo || null,
           notes: payNotes || null,
         }),
       }),
@@ -133,7 +133,6 @@ export default function OrderDetailPage() {
       qc.invalidateQueries({ queryKey: ["order", params.id] });
       setPayOpen(false);
       setAmount("");
-      setRefNo("");
       setPayNotes("");
       notify("Ledger entry recorded");
     },
@@ -230,7 +229,7 @@ export default function OrderDetailPage() {
                   Customer: {order.customer.name} ({order.customer.customerCode})
                 </p>
                 <p className="font-mono-tech text-xs text-[#9AA4B2]">
-                  Due: {formatDate(order.dueDate)} • Priority: {order.priority}
+                  Due: {formatDate(order.dueDate)}
                   {shop?.gstEnabled && shop?.gstin ? ` • GSTIN: ${shop.gstin}` : ""}
                 </p>
               </div>
@@ -278,6 +277,7 @@ export default function OrderDetailPage() {
                           setGCharge(String(g.stitchingCharge ?? 0));
                           setGPieceRate(String(g.pieceRateAmount ?? 0));
                           setGNotes(g.designNotes || "");
+                          setGClothMeters(snap.clothMeters != null ? String(snap.clothMeters) : "");
                           setGTailorId(g.assignedTailor?.id || "");
                         }}
                       >
@@ -301,10 +301,19 @@ export default function OrderDetailPage() {
                     </div>
                   </div>
 
-                  {g.designNotes && (
-                    <p className="text-sm text-[#353C47]">
-                      <strong>Design Notes:</strong> {g.designNotes}
-                    </p>
+                  {(snap.clothMeters != null || g.designNotes) && (
+                    <div className="space-y-1 text-sm text-[#353C47]">
+                      {snap.clothMeters != null && (
+                        <p>
+                          <strong>Cloth Brought:</strong> {snap.clothMeters} metres
+                        </p>
+                      )}
+                      {g.designNotes && (
+                        <p>
+                          <strong>Design Notes:</strong> {g.designNotes}
+                        </p>
+                      )}
+                    </div>
                   )}
 
                   {/* Stage Controls */}
@@ -352,34 +361,11 @@ export default function OrderDetailPage() {
           })}
         </div>
 
-        {/* Fabric Custody & Payment Ledger */}
+        {/* Payment Ledger */}
         {user?.role !== "TAILOR" && (
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div>
             <Card>
-              <CardHeader><CardTitle>Customer-Supplied Fabric Custody</CardTitle></CardHeader>
-              <CardContent className="space-y-3">
-                {order.fabrics.length === 0 ? (
-                  <p className="text-sm text-[#5B626E]">No fabric custody entries logged.</p>
-                ) : (
-                  order.fabrics.map((f: any) => (
-                    <div key={f.id} className="rounded-xl border border-[#CFD6E0] p-3 text-sm">
-                      <div className="flex items-center justify-between">
-                        <strong>{f.color} {f.fabricType}</strong>
-                        <Badge tone={f.customerAcknowledged ? "success" : "accent"}>
-                          {f.customerAcknowledged ? "Customer Ack" : "Pending Ack"}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-[#5B626E]">
-                        Received: {f.metersReceived}m • Used: {f.metersUsed}m • Returned: {f.metersReturned}m • Waste: {f.metersWasted}m
-                      </p>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader><CardTitle>Billing & Append-Only Payment Ledger</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Billing & Payment Ledger</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F4F6F9] p-3 text-center text-sm">
                   <div>
@@ -448,10 +434,6 @@ export default function OrderDetailPage() {
           <div>
             <label className="mb-1 block text-xs font-medium">Amount (₹) *</label>
             <Input type="number" step="0.01" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">UPI / Transaction Reference</label>
-            <Input value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="Optional" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium">Notes</label>
@@ -587,9 +569,15 @@ export default function OrderDetailPage() {
               </Select>
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">Design Notes</label>
-            <Input value={gNotes} onChange={(e) => setGNotes(e.target.value)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Cloth Brought (Metres)</label>
+              <Input type="number" step="0.05" min={0} value={gClothMeters} onChange={(e) => setGClothMeters(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Design Notes</label>
+              <Input value={gNotes} onChange={(e) => setGNotes(e.target.value)} />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setEditGarment(null)}>Cancel</Button>

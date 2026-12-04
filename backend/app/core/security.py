@@ -11,7 +11,14 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.models import RefreshToken, User
 
-pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
+pwd_context = CryptContext(
+    schemes=["argon2"],
+    deprecated="auto",
+    argon2__time_cost=2,
+    argon2__memory_cost=19456,
+    argon2__parallelism=1,
+)
+DUMMY_PASSWORD_HASH = pwd_context.hash("stitchvilla-timing-guard-2026")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -35,11 +42,12 @@ def create_access_token(user: User) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
-def create_refresh_token(db: Session, user: User) -> str:
+def create_refresh_token(db: Session, user: User, flush: bool = True) -> str:
     expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
     jti = uuid.uuid4().hex
     db.add(RefreshToken(user_id=user.id, token_jti=jti, expires_at=expire))
-    db.flush()
+    if flush:
+        db.flush()
     payload = {
         "sub": user.id,
         "jti": jti,

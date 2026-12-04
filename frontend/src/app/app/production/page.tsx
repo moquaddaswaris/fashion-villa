@@ -9,7 +9,7 @@ import { FashionVillaLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { GARMENT_STAGES, STAGE_LABELS, tr, type GarmentStage } from "@/lib/i18n";
-import { formatDate } from "@/lib/utils";
+import { formatDate, safeJsonParse } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -95,6 +95,8 @@ export default function ProductionBoardPage() {
               const nextStage = idx >= 0 && idx < maxNext ? GARMENT_STAGES[idx + 1] : null;
               const prevStage = idx > 0 ? GARMENT_STAGES[idx - 1] : null;
 
+              const snap = safeJsonParse<any>(g.measurementSnapshotJson, {});
+
               return (
                 <Card key={g.id} className={g.isDelayed ? "border-[#A12335]/60" : ""}>
                   <CardContent className="p-5 space-y-3">
@@ -107,6 +109,9 @@ export default function ProductionBoardPage() {
                           >
                             {g.garmentCode}
                           </Link>
+                          {snap.clothMeters != null && (
+                            <Badge tone="neutral">{snap.clothMeters}m cloth</Badge>
+                          )}
                           {g.isDelayed && (
                             <Badge tone="danger">
                               <AlertTriangle className="h-3 w-3" /> {tr("delayed", lang)}

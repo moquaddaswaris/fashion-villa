@@ -6,7 +6,7 @@ from app.main import app
 client = TestClient(app)
 
 
-def login_as(identifier: str, password: str = "stitch123") -> dict:
+def login_as(identifier: str, password: str = "imran@fv26") -> dict:
     resp = client.post("/api/auth/login", json={"identifier": identifier, "password": password})
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -25,7 +25,7 @@ def test_health_and_public_info():
 
 def test_auth_refresh_and_rbac_enforcement():
     with TestClient(app) as c:
-        tailor_auth = c.post("/api/auth/login", json={"identifier": "9876500003", "password": "stitch123"}).json()
+        tailor_auth = c.post("/api/auth/login", json={"identifier": "9835200001", "password": "imran@fv26"}).json()
         headers = {"Authorization": f"Bearer {tailor_auth['accessToken']}"}
 
         # Tailor cannot access customer directory or billing
@@ -46,7 +46,7 @@ def test_auth_refresh_and_rbac_enforcement():
 
 def test_order_creation_rework_pdf_and_excel():
     with TestClient(app) as c:
-        mgr = c.post("/api/auth/login", json={"identifier": "9876500002", "password": "stitch123"}).json()
+        mgr = c.post("/api/auth/login", json={"identifier": "9835200005", "password": "manager@fv26"}).json()
         headers = {"Authorization": f"Bearer {mgr['accessToken']}"}
 
         customers = c.get("/api/customers", headers=headers).json()["customers"]
@@ -74,7 +74,7 @@ def test_order_creation_rework_pdf_and_excel():
         )
         assert bad_order.status_code == 403
 
-        # Valid order creates FV-YYYY-NNNN + frozen snapshot + advance
+        # Valid order creates 26FVxxxx + frozen snapshot + advance
         created = c.post(
             "/api/orders",
             headers=headers,
@@ -105,7 +105,7 @@ def test_order_creation_rework_pdf_and_excel():
         assert created.status_code == 201, created.text
         order_id = created.json()["order"]["id"]
         order_num = created.json()["order"]["orderNumber"]
-        assert order_num.startswith("FV-")
+        assert len(order_num) >= 8 and order_num[2:4] == "FV"
 
         # ReportLab PDF generation works
         pdf_res = c.get(f"/api/orders/{order_id}/slip.pdf", headers=headers)
@@ -135,7 +135,7 @@ def test_catalogue_public_and_staff_flow():
         assert pub.status_code == 200
         assert len(pub.json()["items"]) >= 4
 
-        mgr = c.post("/api/auth/login", json={"identifier": "9876500002", "password": "stitch123"}).json()
+        mgr = c.post("/api/auth/login", json={"identifier": "9835200005", "password": "manager@fv26"}).json()
         headers = {"Authorization": f"Bearer {mgr['accessToken']}"}
         created = c.post(
             "/api/catalogue",

@@ -1,20 +1,14 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy import text
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.constants import GARMENT_STAGES, compute_ledger_summary
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.models import (
-    Appointment,
-    AuditLog,
-    Customer,
-    Enquiry,
-    Expense,
-    FabricRecord,
     Order,
     OrderGarment,
-    PaymentLedger,
     User,
 )
 
@@ -41,6 +35,9 @@ def get_dashboard_summary(
         my_garments = (
             db.query(OrderGarment)
             .join(Order)
+            .options(
+                joinedload(OrderGarment.order).joinedload(Order.customer),
+            )
             .filter(
                 OrderGarment.assigned_tailor_id == current_user.id,
                 OrderGarment.is_archived == False,  # noqa: E712
@@ -86,73 +83,66 @@ def get_dashboard_summary(
             ],
         }
 
+    # Query 1: Orders with customer, garments+tailors, and payments in one single SQL JOIN
     orders = (
         db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            joinedload(Order.payments),
+            joinedload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+        )
         .filter(Order.is_archived == False, Order.status != "CANCELLED")  # noqa: E712
         .order_by(Order.created_at.desc())
         .all()
     )
-    garments = (
-        db.query(OrderGarment)
-        .join(Order)
-        .filter(
-            OrderGarment.is_archived == False,  # noqa: E712
-            Order.is_archived == False,  # noqa: E712
-            Order.status != "CANCELLED",
-        )
-        .all()
-    )
-    today_payments = db.query(PaymentLedger).filter(PaymentLedger.created_at >= today_start).all()
-    today_expenses_rows = (
-        db.query(Expense)
-        .filter(Expense.is_archived == False, Expense.expense_date >= today_start)  # noqa: E712
-        .all()
-    )
-    pending_appointments_rows = (
-        db.query(Appointment)
-        .filter(Appointment.status.in_(["PENDING", "CONFIRMED"]))
-        .order_by(Appointment.created_at.desc())
-        .all()
-    )
-    new_enquiries_rows = (
-        db.query(Enquiry)
-        .filter(Enquiry.status.in_(["NEW", "IN_PROGRESS"]))
-        .order_by(Enquiry.created_at.desc())
-        .all()
-    )
-    total_customers = db.query(Customer).filter(Customer.is_archived == False).count()  # noqa: E712
-    pending_fabric_ack = (
-        db.query(FabricRecord)
-        .filter(FabricRecord.is_archived == False, FabricRecord.customer_acknowledged == False)  # noqa: E712
-        .count()
-    )
+    # Deduplicate rows from joined collections
+    seen_order_ids = set()
+    unique_orders = []
+    for o in orders:
+        if o.id not in seen_order_ids:
+            seen_order_ids.add(o.id)
+            unique_orders.append(o)
+    orders = unique_orders
+
+    garments = [g for o in orders for g in o.garments if not g.is_archived]
+
+    # Query 2: Aggregate KPI totals & counts in one single SQL round-trip
+    agg = db.execute(
+        text(
+            """
+            SELECT
+              (SELECT COUNT(*) FROM customers WHERE is_archived = false) AS total_customers,
+              (SELECT COUNT(*) FROM appointments WHERE status = 'PENDING') AS pending_appointments,
+              (SELECT COUNT(*) FROM enquiries WHERE status = 'NEW') AS new_enquiries,
+              (SELECT COALESCE(SUM(CASE WHEN entry_type='REFUND' THEN -amount WHEN entry_type='DISCOUNT_ADJUSTMENT' THEN 0 ELSE amount END), 0) FROM payment_ledger WHERE created_at >= :today_start AND method = 'CASH') AS today_cash,
+              (SELECT COALESCE(SUM(CASE WHEN entry_type='REFUND' THEN -amount WHEN entry_type='DISCOUNT_ADJUSTMENT' THEN 0 ELSE amount END), 0) FROM payment_ledger WHERE created_at >= :today_start AND method = 'UPI') AS today_upi,
+              (SELECT COALESCE(SUM(CASE WHEN entry_type='REFUND' THEN -amount WHEN entry_type='DISCOUNT_ADJUSTMENT' THEN 0 ELSE amount END), 0) FROM payment_ledger WHERE created_at >= :today_start AND method NOT IN ('CASH', 'UPI')) AS today_other,
+              (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE is_archived = false AND expense_date >= :today_start) AS today_expenses,
+              (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE is_archived = false AND expense_date >= :today_start AND method = 'CASH') AS today_cash_expenses
+            """
+        ),
+        {"today_start": today_start},
+    ).mappings().first()
+
+    # Query 3: Active tailors
     tailors = (
         db.query(User)
         .filter(User.role == "TAILOR", User.is_active == True, User.is_archived == False)  # noqa: E712
         .all()
-    )
-    recent_audits = (
-        db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(6).all()
-        if current_user.role == "OWNER"
-        else []
     )
 
     pending_balance_total = sum(
         compute_ledger_summary(o.total_amount, o.payments)["balanceDue"] for o in orders
     )
 
-    today_cash = today_upi = today_other = 0.0
-    for p in today_payments:
-        sign = -1 if p.entry_type == "REFUND" else 0 if p.entry_type == "DISCOUNT_ADJUSTMENT" else 1
-        if p.method == "CASH":
-            today_cash += sign * p.amount
-        elif p.method == "UPI":
-            today_upi += sign * p.amount
-        else:
-            today_other += sign * p.amount
-
-    today_expenses_total = round(sum(e.amount for e in today_expenses_rows), 2)
-    today_cash_expenses = round(sum(e.amount for e in today_expenses_rows if e.method == "CASH"), 2)
+    today_cash = float(agg["today_cash"] or 0.0) if agg else 0.0
+    today_upi = float(agg["today_upi"] or 0.0) if agg else 0.0
+    today_other = float(agg["today_other"] or 0.0) if agg else 0.0
+    today_expenses_total = round(float(agg["today_expenses"] or 0.0), 2) if agg else 0.0
+    today_cash_expenses = round(float(agg["today_cash_expenses"] or 0.0), 2) if agg else 0.0
+    total_customers = int(agg["total_customers"] or 0) if agg else 0
+    pending_appointments = int(agg["pending_appointments"] or 0) if agg else 0
+    new_enquiries = int(agg["new_enquiries"] or 0) if agg else 0
 
     active_garments = [g for g in garments if g.stage != "DELIVERED"]
     delayed_garments = [g for g in active_garments if _as_utc(g.due_date) < today_start]
@@ -180,9 +170,8 @@ def get_dashboard_summary(
             "delayedGarments": len(delayed_garments),
             "dueSoonCount": len(due_soon_garments),
             "issueGarments": len(issue_garments),
-            "pendingFabricAck": pending_fabric_ack,
-            "pendingAppointments": len([a for a in pending_appointments_rows if a.status == "PENDING"]),
-            "newEnquiries": len([e for e in new_enquiries_rows if e.status == "NEW"]),
+            "pendingAppointments": pending_appointments,
+            "newEnquiries": new_enquiries,
             "pendingBalanceTotal": round(pending_balance_total, 2),
         },
         "todayCollection": {
@@ -224,28 +213,8 @@ def get_dashboard_summary(
             }
             for g in due_soon_garments[:6]
         ],
-        "upcomingAppointments": [
-            {
-                "id": a.id,
-                "customerName": a.customer_name,
-                "phone": a.phone,
-                "preferredDate": a.preferred_date,
-                "preferredSlot": a.preferred_slot,
-                "serviceType": a.service_type,
-                "status": a.status,
-            }
-            for a in pending_appointments_rows[:4]
-        ],
-        "openEnquiries": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "phone": e.phone,
-                "subject": e.subject,
-                "status": e.status,
-            }
-            for e in new_enquiries_rows[:4]
-        ],
+        "upcomingAppointments": [],
+        "openEnquiries": [],
         "recentOrders": [
             {
                 "id": o.id,
@@ -270,14 +239,5 @@ def get_dashboard_summary(
             }
             for t in tailors
         ],
-        "recentAuditLogs": [
-            {
-                "id": log.id,
-                "action": log.action,
-                "summary": log.summary,
-                "actorName": log.actor.name,
-                "createdAt": log.created_at.isoformat(),
-            }
-            for log in recent_audits
-        ],
+        "recentAuditLogs": [],
     }

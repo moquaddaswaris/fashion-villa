@@ -34,6 +34,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="2.25m Egyptian Giza Cotton or Sea Island Poplin",
             starting_price=850.0,
             turnaround_days=4,
+            image_url="/catalogue/shirt-formal.jpg",
             is_featured=True,
         ),
         CatalogueItem(
@@ -43,6 +44,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="2.25m Pure Belgian Linen or Khadi Cotton",
             starting_price=950.0,
             turnaround_days=4,
+            image_url="/catalogue/shirt-formal.jpg",
             is_featured=False,
         ),
         CatalogueItem(
@@ -52,6 +54,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="1.35m Tropical Wool, Gabardine, or Cotton Twill",
             starting_price=1250.0,
             turnaround_days=5,
+            image_url="/catalogue/trousers-gurkha.jpg",
             is_featured=True,
         ),
         CatalogueItem(
@@ -61,6 +64,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="1.30m Stretch Cotton Twill or Linen Blend",
             starting_price=950.0,
             turnaround_days=4,
+            image_url="/catalogue/trousers-gurkha.jpg",
             is_featured=False,
         ),
         CatalogueItem(
@@ -70,6 +74,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="2.10m Hopsack Wool, Linen-Wool, or Tweed",
             starting_price=3200.0,
             turnaround_days=6,
+            image_url="/catalogue/blazer-navy.jpg",
             is_featured=True,
         ),
         CatalogueItem(
@@ -79,6 +84,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="3.5m Super 120s Wool or Terry-Rayon Suiting",
             starting_price=4500.0,
             turnaround_days=7,
+            image_url="/catalogue/suit-bespoke.jpg",
             is_featured=True,
         ),
         CatalogueItem(
@@ -88,6 +94,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="4.25m Super 130s Worsted Wool",
             starting_price=5800.0,
             turnaround_days=9,
+            image_url="/catalogue/suit-bespoke.jpg",
             is_featured=False,
         ),
         CatalogueItem(
@@ -97,6 +104,7 @@ def seed_catalogue(db: Session) -> None:
             fabric_suggestion="2.75m Raw Silk, Linen, or Khadi Cotton",
             starting_price=1450.0,
             turnaround_days=5,
+            image_url="/catalogue/kurta-bandhgala.jpg",
             is_featured=True,
         ),
     ]
@@ -115,12 +123,11 @@ def seed_database(db: Session) -> None:
     if db.query(User).count() > 0:
         return
 
-    pw = hash_password("stitch123")
     owner = User(
         name="Azmat Shah Warsi",
-        phone="9876500001",
+        phone="7979071025",
         email="azmat@fashionvilla.in",
-        password_hash=pw,
+        password_hash=hash_password("azmatshah@fv"),
         role="OWNER",
         specialty="Shop Owner",
         preferred_lang="EN",
@@ -128,9 +135,9 @@ def seed_database(db: Session) -> None:
     )
     owner2 = User(
         name="Moquaddas Tanweer Waris",
-        phone="9876500006",
-        email="moquaddas@fashionvilla.in",
-        password_hash=pw,
+        phone="9798966505",
+        email="moquaddaswaris@gmail.com",
+        password_hash=hash_password("moquaddas@fv"),
         role="OWNER",
         specialty="Shop Owner",
         preferred_lang="EN",
@@ -138,9 +145,9 @@ def seed_database(db: Session) -> None:
     )
     manager = User(
         name="Priya Sharma",
-        phone="9876500002",
+        phone="9835200005",
         email="manager@fashionvilla.in",
-        password_hash=pw,
+        password_hash=hash_password("manager@fv26"),
         role="MANAGER",
         specialty="Front Desk & Client Fitting",
         preferred_lang="EN",
@@ -149,32 +156,32 @@ def seed_database(db: Session) -> None:
     )
     tailor1 = User(
         name="Imran Khan",
-        phone="9876500003",
+        phone="9835200001",
         email="imran@fashionvilla.in",
-        password_hash=pw,
+        password_hash=hash_password("imran@fv26"),
         role="TAILOR",
-        specialty="Suits, Shirts & Trousers",
+        specialty="Suits & Blazers",
         preferred_lang="HI",
         pay_model="BOTH",
         monthly_salary=14000,
         default_piece_rate=350,
     )
     tailor2 = User(
-        name="Sunita Verma",
-        phone="9876500004",
-        email="sunita@fashionvilla.in",
-        password_hash=pw,
+        name="Salim Ansari",
+        phone="9835200003",
+        email="salim@fashionvilla.in",
+        password_hash=hash_password("salim@fv26"),
         role="TAILOR",
-        specialty="Blazers & Sport Coats",
+        specialty="Formal Shirts Master",
         preferred_lang="HI",
         pay_model="PIECE_RATE",
         default_piece_rate=450,
     )
     tailor3 = User(
-        name="Ramesh Tailor",
-        phone="9876500005",
+        name="Ramesh Sharma",
+        phone="9835200002",
         email="ramesh@fashionvilla.in",
-        password_hash=pw,
+        password_hash=hash_password("ramesh@fv26"),
         role="TAILOR",
         specialty="Kurtas & Trousers",
         preferred_lang="HI",
@@ -182,34 +189,45 @@ def seed_database(db: Session) -> None:
         monthly_salary=12000,
         default_piece_rate=380,
     )
-    db.add_all([owner, owner2, manager, tailor1, tailor2, tailor3])
+    tailor4 = User(
+        name="Firoz Alam",
+        phone="9835200004",
+        email="firoz@fashionvilla.in",
+        password_hash=hash_password("firoz@fv26"),
+        role="TAILOR",
+        specialty="Trousers & Cutting",
+        preferred_lang="HI",
+        pay_model="PIECE_RATE",
+        default_piece_rate=360,
+    )
+    db.add_all([owner, owner2, manager, tailor1, tailor2, tailor3, tailor4])
     db.flush()
 
     c1 = Customer(
         customer_code="CUS-2026-0001",
         name="Vikramaditya Singh",
         phone="9829011223",
-        address="B-42 Tilak Nagar, Jaipur",
+        address="Tower Chauk, Gaya, Bihar",
         notes="Prefers slim Italian cut with soft collar",
     )
     c2 = Customer(
         customer_code="CUS-2026-0002",
         name="Kabir Rathore",
         phone="9829044556",
-        address="C-18 Vaishali Nagar, Jaipur",
+        address="Civil Lines, Gaya, Bihar",
         notes="Wedding reception bandhgala & blazer client",
     )
     c3 = Customer(
         customer_code="CUS-2026-0003",
         name="Dr. Arvind Mehta",
         phone="9829077889",
-        address="102 Malviya Nagar, Jaipur",
+        address="Station Road, Gaya, Bihar",
     )
     c4 = Customer(
         customer_code="CUS-2026-0004",
         name="Siddharth Nair",
         phone="9829099001",
-        address="78 Bapu Nagar, Jaipur",
+        address="AP Colony, Gaya, Bihar",
     )
     db.add_all([c1, c2, c3, c4])
     db.flush()
@@ -283,7 +301,7 @@ def seed_database(db: Session) -> None:
     db.add(OrderSequence(year=now.year, last_seq=4))
 
     o1 = Order(
-        order_number="FV-2026-0001",
+        order_number="26FV0001",
         customer_id=c1.id,
         created_by_id=manager.id,
         order_date=day(-5),
@@ -301,7 +319,7 @@ def seed_database(db: Session) -> None:
 
     o1g1 = OrderGarment(
         order_id=o1.id,
-        garment_code="FV-2026-0001-G1",
+        garment_code="26FV0001-G1",
         garment_type="SUIT",
         title="Midnight Navy 2-Piece Suit",
         assigned_tailor_id=tailor1.id,
@@ -317,7 +335,7 @@ def seed_database(db: Session) -> None:
     )
     o1g2 = OrderGarment(
         order_id=o1.id,
-        garment_code="FV-2026-0001-G2",
+        garment_code="26FV0001-G2",
         garment_type="SHIRT",
         title="Giza Cotton French-Cuff Shirt",
         assigned_tailor_id=tailor1.id,
@@ -362,7 +380,7 @@ def seed_database(db: Session) -> None:
 
     # Order 2 (Delayed + Rework)
     o2 = Order(
-        order_number="FV-2026-0002",
+        order_number="26FV0002",
         customer_id=c2.id,
         created_by_id=manager.id,
         order_date=day(-8),
@@ -378,7 +396,7 @@ def seed_database(db: Session) -> None:
 
     o2g1 = OrderGarment(
         order_id=o2.id,
-        garment_code="FV-2026-0002-G1",
+        garment_code="26FV0002-G1",
         garment_type="KURTA",
         title="Raw Silk Bandhgala Kurta",
         assigned_tailor_id=tailor2.id,
@@ -397,7 +415,7 @@ def seed_database(db: Session) -> None:
     )
     o2g2 = OrderGarment(
         order_id=o2.id,
-        garment_code="FV-2026-0002-G2",
+        garment_code="26FV0002-G2",
         garment_type="BLAZER",
         title="Midnight Velvet Reception Blazer",
         assigned_tailor_id=tailor2.id,
@@ -452,7 +470,7 @@ def seed_database(db: Session) -> None:
 
     # Order 3 (Ready)
     o3 = Order(
-        order_number="FV-2026-0003",
+        order_number="26FV0003",
         customer_id=c3.id,
         created_by_id=owner.id,
         order_date=day(-6),
@@ -467,7 +485,7 @@ def seed_database(db: Session) -> None:
         [
             OrderGarment(
                 order_id=o3.id,
-                garment_code="FV-2026-0003-G1",
+                garment_code="26FV0003-G1",
                 garment_type="SHIRT",
                 title="Ivory Pure Linen Shirt",
                 assigned_tailor_id=tailor1.id,
@@ -482,7 +500,7 @@ def seed_database(db: Session) -> None:
             ),
             OrderGarment(
                 order_id=o3.id,
-                garment_code="FV-2026-0003-G2",
+                garment_code="26FV0003-G2",
                 garment_type="KURTA",
                 title="Festive Khadi Kurta",
                 assigned_tailor_id=tailor3.id,
@@ -521,7 +539,7 @@ def seed_database(db: Session) -> None:
 
     # Order 4 (Delivered)
     o4 = Order(
-        order_number="FV-2026-0004",
+        order_number="26FV0004",
         customer_id=c4.id,
         created_by_id=manager.id,
         order_date=day(-10),
@@ -536,7 +554,7 @@ def seed_database(db: Session) -> None:
         [
             OrderGarment(
                 order_id=o4.id,
-                garment_code="FV-2026-0004-G1",
+                garment_code="26FV0004-G1",
                 garment_type="KURTA",
                 title="Chanderi Silk Festive Kurta",
                 assigned_tailor_id=tailor3.id,
@@ -620,13 +638,13 @@ def seed_database(db: Session) -> None:
                 action="SYSTEM_INITIALIZED",
                 entity_type="ShopSettings",
                 entity_id="default",
-                summary="Initialized StitchVilla for Fashion Villa (Order prefix FV-2026)",
+                summary="Initialized StitchVilla for Fashion Villa (Order prefix 26FV)",
             ),
             NotificationLog(
                 channel="EMAIL",
                 recipient="arvind.mehta@example.in",
                 event_type="GARMENT_READY",
-                message="[Fashion Villa Order Ready] Namaste Dr. Arvind Mehta, your Order FV-2026-0003 is READY for pickup at Fashion Villa!",
+                message="[Fashion Villa Order Ready] Namaste Dr. Arvind Mehta, your Order 26FV0003 is READY for pickup at Fashion Villa!",
                 status="LOGGED_DEV",
             ),
         ]

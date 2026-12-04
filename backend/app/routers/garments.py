@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+import json
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.constants import get_stage_index
 from app.core.database import get_db
@@ -28,6 +29,10 @@ def list_garments(
     query = (
         db.query(OrderGarment)
         .join(Order)
+        .options(
+            joinedload(OrderGarment.assigned_tailor),
+            joinedload(OrderGarment.order).joinedload(Order.customer),
+        )
         .filter(
             OrderGarment.is_archived == False,  # noqa: E712
             Order.is_archived == False,  # noqa: E712
@@ -188,6 +193,13 @@ def update_garment_details(
         garment.garment_type = payload.garmentType.strip().upper()
     if payload.designNotes is not None:
         garment.design_notes = payload.designNotes.strip() or None
+    if payload.clothMeters is not None:
+        try:
+            snap = json.loads(garment.measurement_snapshot_json or "{}")
+        except Exception:
+            snap = {}
+        snap["clothMeters"] = round(payload.clothMeters, 2)
+        garment.measurement_snapshot_json = json.dumps(snap)
     if payload.pieceRateAmount is not None:
         garment.piece_rate_amount = round(payload.pieceRateAmount, 2)
     if payload.dueDate is not None:

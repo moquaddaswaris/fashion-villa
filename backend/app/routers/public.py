@@ -21,7 +21,7 @@ def get_public_info(db: Session = Depends(get_db)):
             "tagline": shop.tagline if shop else "We Make According To Your Choice",
             "phone": shop.phone if shop else "+91 98765 43210",
             "email": shop.email if shop else "atelier@fashionvilla.in",
-            "address": shop.address if shop else "14 Heritage Market, Civil Lines, Jaipur",
+            "address": shop.address if shop else "Near Tower Chauk, Sarai Road, Gaya, Bihar - 823001",
             "hoursJson": shop.hours_json if shop else '{"monSat":"10:00 AM - 8:30 PM","sun":"11:00 AM - 5:00 PM"}',
         },
         "services": [

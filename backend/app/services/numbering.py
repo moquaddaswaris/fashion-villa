@@ -15,7 +15,7 @@ def generate_next_order_number(db: Session) -> str:
         seq.last_seq += 1
         db.flush()
         next_num = seq.last_seq
-    return f"FV-{year}-{next_num:04d}"
+    return f"{year % 100:02d}FV{next_num:04d}"
 
 
 def generate_next_customer_code(db: Session) -> str:

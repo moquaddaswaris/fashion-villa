@@ -1,16 +1,18 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
+    DUMMY_PASSWORD_HASH,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
     get_current_user,
     verify_password,
 )
+from app.core.security_middleware import rate_limiter
 from app.models.models import RefreshToken, User
 from app.schemas.schemas import LanguageUpdate, LoginRequest, RefreshRequest
 from app.services.audit import log_audit
@@ -34,21 +36,39 @@ def serialize_user(u: User) -> dict:
 
 
 @router.post("/login")
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ident = payload.identifier.strip()
+    ident_norm = ident.lower()
+    client_ip = request.client.host if request.client else "unknown"
+    fail_key = f"fail:{client_ip}:{ident_norm}"
+
+    if rate_limiter.is_locked(fail_key):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts. Please wait 10 minutes before trying again.",
+        )
+
     user = (
         db.query(User)
         .filter(
             User.is_archived == False,  # noqa: E712
-            or_(User.phone == ident, User.email == ident.lower()),
+            or_(User.phone == ident, User.email == ident_norm),
         )
         .first()
     )
-    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid credentials or inactive account")
+    if not user:
+        # Constant-time dummy verify prevents phone/email enumeration via timing
+        verify_password(payload.password, DUMMY_PASSWORD_HASH)
+        rate_limiter.record_failure(fail_key)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    if not user.is_active or not verify_password(payload.password, user.password_hash):
+        rate_limiter.record_failure(fail_key)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    rate_limiter.clear_failures(fail_key)
     access_token = create_access_token(user)
-    refresh_token = create_refresh_token(db, user)
+    refresh_token = create_refresh_token(db, user, flush=False)
     db.commit()
 
     return {

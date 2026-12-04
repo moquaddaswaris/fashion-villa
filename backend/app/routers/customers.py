@@ -1,12 +1,12 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.constants import compute_ledger_summary
 from app.core.database import get_db
 from app.core.security import require_roles
-from app.models.models import Customer, User
+from app.models.models import Customer, MeasurementProfile, Order, User
 from app.schemas.schemas import CustomerCreate, CustomerUpdate
 from app.services.audit import log_audit
 from app.services.numbering import generate_next_customer_code
@@ -35,23 +35,77 @@ def _serialize_customer(c: Customer) -> dict:
 def list_customers(
     q: str = Query(default=""),
     archived: bool = Query(default=False),
+    page: int = Query(default=1, ge=1),
+    pageSize: int = Query(default=20, ge=1, le=100),
     _: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Customer)
+    base_filter = []
     if not archived:
-        query = query.filter(Customer.is_archived == False)  # noqa: E712
+        base_filter.append(Customer.is_archived == False)  # noqa: E712
     term = q.strip()
     if term:
-        query = query.filter(
+        base_filter.append(
             or_(
                 Customer.name.ilike(f"%{term}%"),
                 Customer.phone.ilike(f"%{term}%"),
                 Customer.customer_code.ilike(f"%{term}%"),
             )
         )
-    customers = query.order_by(Customer.created_at.desc()).all()
-    return {"customers": [_serialize_customer(c) for c in customers]}
+
+    total = db.query(func.count(Customer.id)).filter(*base_filter).scalar() or 0
+
+    order_cnt_sq = (
+        db.query(Order.customer_id, func.count(Order.id).label("cnt"))
+        .filter(Order.is_archived == False)  # noqa: E712
+        .group_by(Order.customer_id)
+        .subquery()
+    )
+    meas_cnt_sq = (
+        db.query(MeasurementProfile.customer_id, func.count(MeasurementProfile.id).label("cnt"))
+        .group_by(MeasurementProfile.customer_id)
+        .subquery()
+    )
+
+    query = (
+        db.query(
+            Customer,
+            func.coalesce(order_cnt_sq.c.cnt, 0),
+            func.coalesce(meas_cnt_sq.c.cnt, 0),
+        )
+        .outerjoin(order_cnt_sq, Customer.id == order_cnt_sq.c.customer_id)
+        .outerjoin(meas_cnt_sq, Customer.id == meas_cnt_sq.c.customer_id)
+        .filter(*base_filter)
+    )
+    rows = (
+        query.order_by(Customer.created_at.desc())
+        .offset((page - 1) * pageSize)
+        .limit(pageSize)
+        .all()
+    )
+    return {
+        "customers": [
+            {
+                "id": c.id,
+                "customerCode": c.customer_code,
+                "name": c.name,
+                "phone": c.phone,
+                "email": c.email,
+                "alternatePhone": c.alternate_phone,
+                "address": c.address,
+                "notes": c.notes,
+                "isArchived": c.is_archived,
+                "createdAt": c.created_at.isoformat(),
+                "orderCount": int(ord_cnt),
+                "measurementCount": int(meas_cnt),
+            }
+            for c, ord_cnt, meas_cnt in rows
+        ],
+        "total": total,
+        "page": page,
+        "pageSize": pageSize,
+        "totalPages": max(1, (total + pageSize - 1) // pageSize),
+    }
 
 
 @router.post("", status_code=201)
@@ -89,6 +143,58 @@ def create_customer(
     db.commit()
     db.refresh(customer)
     return {"customer": _serialize_customer(customer)}
+
+
+@router.get("/by-phone")
+def lookup_customer_by_phone(
+    phone: str = Query(min_length=4),
+    _: User = Depends(require_roles("OWNER", "MANAGER")),
+    db: Session = Depends(get_db),
+):
+    raw = phone.strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    candidates = [raw]
+    if digits and digits != raw:
+        candidates.append(digits)
+    if len(digits) > 10:
+        candidates.append(digits[-10:])
+
+    c = (
+        db.query(Customer)
+        .options(selectinload(Customer.measurements))
+        .filter(Customer.phone.in_(candidates), Customer.is_archived == False)  # noqa: E712
+        .first()
+    )
+    if not c:
+        return {"found": False, "customer": None, "profiles": []}
+
+    latest_profiles = sorted(
+        [m for m in c.measurements if m.is_latest],
+        key=lambda m: (m.garment_type, -m.version),
+    )
+    return {
+        "found": True,
+        "customer": {
+            "id": c.id,
+            "customerCode": c.customer_code,
+            "name": c.name,
+            "phone": c.phone,
+            "email": c.email,
+            "address": c.address,
+        },
+        "profiles": [
+            {
+                "id": m.id,
+                "garmentType": m.garment_type,
+                "label": m.label,
+                "version": m.version,
+                "unit": m.unit,
+                "measurementsJson": m.measurements_json,
+                "isLatest": m.is_latest,
+            }
+            for m in latest_profiles
+        ],
+    }
 
 
 @router.get("/{customer_id}")

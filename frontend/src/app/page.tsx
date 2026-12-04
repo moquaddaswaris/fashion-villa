@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, BookOpen, MapPin, Phone, Plus, Search } from "lucide-react";
+import { ArrowRight, BookOpen, MapPin, Phone, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import { useAuth } from "@/components/providers";
@@ -157,7 +157,7 @@ export default function PublicHomePage() {
                 <p className="text-base sm:text-lg text-[#5B626E] leading-relaxed max-w-xl">
                   Bring your prized fabric to <strong className="font-medium text-[#111418]">Fashion Villa</strong>.
                   Every garment begins with chalk, precision scales, and an unhurried eye for proportion—backed by{" "}
-                  <strong className="font-medium text-[#111418]">StitchVilla</strong> for zero-dispute fabric custody and live workshop tracking.
+                  <strong className="font-medium text-[#111418]">StitchVilla</strong> for clear orders, measurements, and live workshop tracking.
                 </p>
 
                 {/* Action Buttons */}
@@ -190,7 +190,7 @@ export default function PublicHomePage() {
                     <Input
                       value={trackCode}
                       onChange={(e) => setTrackCode(e.target.value)}
-                      placeholder="Track order (e.g. FV-2026-0001)"
+                      placeholder="Track order (e.g. 26FV0001)"
                       aria-label="Track order number"
                       className="pl-10 bg-white shadow-xs"
                     />
@@ -344,10 +344,10 @@ export default function PublicHomePage() {
                     </svg>
                   </div>
                   <h3 className="font-display text-2xl font-semibold text-[#111418] mb-2">
-                    Shirts &amp; Fabric Custody
+                    Custom Formal Shirts
                   </h3>
                   <p className="text-sm text-[#5B626E] leading-relaxed">
-                    Crisp cotton &amp; linen shirts with acknowledged metre-by-metre custody logs so every scrap of cloth is accounted for.
+                    Crisp Egyptian cotton &amp; linen shirts cut to exact collar, cuff, and shoulder measurements.
                   </p>
                 </div>
                 <div className="mt-6 pt-4 border-t border-dashed border-[#CFD6E0] flex items-center justify-between text-xs font-mono-tech text-[#5B626E]">
@@ -393,12 +393,6 @@ export default function PublicHomePage() {
                     {tab.label}
                   </button>
                 ))}
-                <Link
-                  href="/app/catalogue"
-                  className="ml-1 inline-flex items-center gap-1 rounded-full border border-dashed border-[#35506B] bg-[#E8F0F8] px-3.5 py-1.5 text-xs font-semibold text-[#1E3246] hover:bg-[#DCE7F3]"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add Catalogue
-                </Link>
               </div>
             </div>
 
@@ -702,7 +696,7 @@ export default function PublicHomePage() {
               <div className="mt-6 pt-5 border-t border-dashed border-[#CFD6E0] space-y-2 text-xs text-[#5B626E]">
                 <p className="flex items-start gap-2">
                   <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A12335]" />
-                  <span>{shop?.address || "14 Heritage Market, Civil Lines, Jaipur"}</span>
+                  <span>{shop?.address || "Near Tower Chauk, Sarai Road, Gaya, Bihar - 823001"}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <Phone className="h-3.5 w-3.5 shrink-0 text-[#35506B]" />
@@ -732,7 +726,7 @@ export default function PublicHomePage() {
 
           <div className="flex flex-col sm:items-end gap-1">
             <p className="font-mono-tech text-xs text-[#5B626E] text-center sm:text-right">
-              &copy; {new Date().getFullYear()} FASHION VILLA &bull; OWNERS: AZMAT SHAH WARSI &amp; MOQUADDAS TANWEER WARIS
+              &copy; {new Date().getFullYear()} FASHION VILLA &bull; CUT WITH PRECISION
             </p>
             <Link href="/login" className="font-mono-tech text-[11px] uppercase tracking-wider text-[#35506B] hover:text-[#111418] underline">
               StitchVilla Staff Sign In &rarr;

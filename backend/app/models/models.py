@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
@@ -24,7 +24,7 @@ class ShopSettings(Base):
     whatsapp: Mapped[str] = mapped_column(String(40), default="+91 98765 43210")
     email: Mapped[str] = mapped_column(String(120), default="atelier@fashionvilla.in")
     address: Mapped[str] = mapped_column(
-        String(300), default="14 Heritage Market, Civil Lines, Jaipur, Rajasthan 302006"
+        String(300), default="Near Tower Chauk, Sarai Road, Gaya, Bihar - 823001"
     )
     hours_json: Mapped[str] = mapped_column(
         Text, default='{"monSat":"10:00 AM - 8:30 PM","sun":"11:00 AM - 5:00 PM"}'
@@ -127,6 +127,9 @@ class OrderSequence(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        Index("ix_orders_active_status_created", "is_archived", "status", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     order_number: Mapped[str] = mapped_column(String(30), unique=True, index=True)
@@ -156,6 +159,10 @@ class Order(Base):
 
 class OrderGarment(Base):
     __tablename__ = "order_garments"
+    __table_args__ = (
+        Index("ix_garments_order_active_stage", "order_id", "is_archived", "stage"),
+        Index("ix_garments_tailor_active_due", "assigned_tailor_id", "is_archived", "due_date"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)

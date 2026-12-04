@@ -68,6 +68,7 @@ class GarmentOrderInput(BaseModel):
     measurements: Dict[str, Union[str, float, int]]
     unit: Literal["INCHES", "CM"] = "INCHES"
     designNotes: Optional[str] = None
+    clothMeters: Optional[float] = Field(default=None, ge=0)
     stitchingCharge: float = Field(ge=0)
     pieceRateAmount: Optional[float] = Field(default=None, ge=0)
     dueDate: str
@@ -90,7 +91,12 @@ class AdvancePaymentInput(BaseModel):
 
 
 class OrderCreate(BaseModel):
-    customerId: str
+    customerId: Optional[str] = None
+    customerName: Optional[str] = Field(default=None, max_length=120)
+    customerPhone: Optional[str] = Field(default=None, max_length=24)
+    customerEmail: Optional[str] = Field(default=None, max_length=160)
+    customerAddress: Optional[str] = Field(default="Gaya, Bihar", max_length=500)
+    orderDate: Optional[str] = None
     dueDate: str
     priority: Literal["NORMAL", "URGENT"] = "NORMAL"
     discountAmount: float = Field(default=0.0, ge=0)
@@ -174,6 +180,7 @@ class GarmentUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=2, max_length=160)
     garmentType: Optional[str] = None
     designNotes: Optional[str] = None
+    clothMeters: Optional[float] = Field(default=None, ge=0)
     stitchingCharge: Optional[float] = Field(default=None, ge=0)
     pieceRateAmount: Optional[float] = Field(default=None, ge=0)
     dueDate: Optional[str] = None

@@ -38,11 +38,6 @@ export default function LoginPage() {
     }
   });
 
-  const quickFill = (phone: string) => {
-    form.setValue("identifier", phone);
-    form.setValue("password", "stitch123");
-  };
-
   return (
     <div className="flex min-h-screen flex-col">
       <header className="bg-[#F4F6F9]/95 border-b border-dashed border-[#CBD4E0]">
@@ -88,7 +83,7 @@ export default function LoginPage() {
                     id="identifier"
                     autoComplete="username"
                     {...form.register("identifier")}
-                    placeholder="9876500001 or azmat@fashionvilla.in"
+                    placeholder="Enter registered mobile number or email"
                   />
                   {form.formState.errors.identifier && (
                     <p className="mt-1 text-xs text-[#A12335]">{form.formState.errors.identifier.message}</p>
@@ -104,6 +99,7 @@ export default function LoginPage() {
                       id="password"
                       type={showPw ? "text" : "password"}
                       autoComplete="current-password"
+                      placeholder="Enter your password"
                       {...form.register("password")}
                       className="pr-11"
                     />
@@ -126,26 +122,6 @@ export default function LoginPage() {
                   {form.formState.isSubmitting ? "Signing in…" : "Sign In to StitchVilla"}
                 </Button>
               </form>
-
-              <div className="border-t border-dashed border-[#CFD6E0] pt-4">
-                <p className="font-mono-tech mb-2.5 text-[11px] uppercase tracking-wider text-[#5B626E]">
-                  Quick Demo Accounts (pw: stitch123)
-                </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500001")}>
-                    Azmat (Owner)
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500006")}>
-                    Moquaddas (Owner)
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500002")}>
-                    Manager
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => quickFill("9876500003")}>
-                    Tailor
-                  </Button>
-                </div>
-              </div>
             </CardContent>
           </Card>
         </div>
