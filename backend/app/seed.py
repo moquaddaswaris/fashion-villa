@@ -25,92 +25,131 @@ from app.models.models import (
 
 
 def seed_catalogue(db: Session) -> None:
-    existing_titles = {row[0] for row in db.query(CatalogueItem.title).all()}
+    existing_items = {row.title: row for row in db.query(CatalogueItem).all()}
+    existing_titles = set(existing_items.keys())
     samples = [
         CatalogueItem(
-            title="Egyptian Giza Cotton Formal Shirt",
+            title="Formal Shirt",
             category="SHIRT",
-            description="Single-needle 22-stitches-per-inch tailoring with crisp cutaway collar, split yoke, and French or barrel cuffs.",
-            fabric_suggestion="2.25m Egyptian Giza Cotton or Sea Island Poplin",
+            description="Crisp office or casual shirt stitched for a comfortable daily fit.",
+            fabric_suggestion="2.25m Shirt Cloth (Cotton / Linen)",
             starting_price=850.0,
             turnaround_days=4,
-            image_url="/catalogue/shirt-formal.jpg",
+            image_url="/catalogue/shirt-formal.webp",
             is_featured=True,
         ),
         CatalogueItem(
-            title="Belgian Linen Mandarin-Collar Shirt",
+            title="Casual Mandarin Shirt",
             category="SHIRT",
-            description="Breathable relaxed-drape summer shirt with concealed placket and mother-of-pearl buttons.",
-            fabric_suggestion="2.25m Pure Belgian Linen or Khadi Cotton",
+            description="Light summer shirt with simple stand collar and neat button finish.",
+            fabric_suggestion="2.25m Linen or Cotton Cloth",
             starting_price=950.0,
             turnaround_days=4,
-            image_url="/catalogue/shirt-formal.jpg",
+            image_url="/catalogue/shirt-formal.webp",
             is_featured=False,
         ),
         CatalogueItem(
-            title="Double-Pleated Gurkha Trousers",
+            title="Pleated Formal Pant",
             category="TROUSERS",
-            description="High-waisted tailored trousers with extended buckle waistband, deep forward pleats, and crisp trouser crease.",
-            fabric_suggestion="1.35m Tropical Wool, Gabardine, or Cotton Twill",
+            description="Classic pleated pant stitched for clean fall and comfortable waist fit.",
+            fabric_suggestion="1.35m Pant Cloth",
             starting_price=1250.0,
             turnaround_days=5,
-            image_url="/catalogue/trousers-gurkha.jpg",
+            image_url="/catalogue/trousers-gurkha.webp",
             is_featured=True,
         ),
         CatalogueItem(
-            title="Tailored Italian Slim Chino Pants",
+            title="Formal / Casual Trouser",
             category="TROUSERS",
-            description="Clean flat-front silhouette with pick-stitched pockets, horn button closure, and blind-hemmed cuffs.",
-            fabric_suggestion="1.30m Stretch Cotton Twill or Linen Blend",
+            description="Simple flat-front pant tailored for office, travel, and daily wear.",
+            fabric_suggestion="1.30m Cotton or Suiting Cloth",
             starting_price=950.0,
             turnaround_days=4,
-            image_url="/catalogue/trousers-gurkha.jpg",
+            image_url="/catalogue/trousers-gurkha.webp",
             is_featured=False,
         ),
         CatalogueItem(
-            title="Unstructured Navy Hopsack Blazer",
+            title="Tailored Blazer / Coat",
             category="BLAZER",
-            description="Soft-shoulder single-breasted blazer with notch lapels, patch pockets, and breathable Bemberg lining.",
-            fabric_suggestion="2.10m Hopsack Wool, Linen-Wool, or Tweed",
+            description="Smart single-breasted coat for office, parties, and formal occasions.",
+            fabric_suggestion="2.10m Coat Cloth",
             starting_price=3200.0,
             turnaround_days=6,
-            image_url="/catalogue/blazer-navy.jpg",
+            image_url="/catalogue/blazer-navy.webp",
             is_featured=True,
         ),
         CatalogueItem(
-            title="Midnight Peak-Lapel 2-Piece Suit",
+            title="2-Piece Suit",
             category="SUIT",
-            description="Half-canvassed bespoke jacket with sculpted waist suppression, horn buttons, and matching tailored trousers.",
-            fabric_suggestion="3.5m Super 120s Wool or Terry-Rayon Suiting",
+            description="Classic tailored coat and matching pant set stitched to your exact fit.",
+            fabric_suggestion="3.50m Suit Cloth",
             starting_price=4500.0,
             turnaround_days=7,
-            image_url="/catalogue/suit-bespoke.jpg",
+            image_url="/catalogue/suit-bespoke.webp",
             is_featured=True,
         ),
         CatalogueItem(
-            title="Charcoal 3-Piece Ceremonial Suit",
+            title="3-Piece Suit",
             category="SUIT",
-            description="Structured jacket, five-button shawl waistcoat, and flat-front trousers with intermediate basted trial fitting.",
-            fabric_suggestion="4.25m Super 130s Worsted Wool",
+            description="Full coat, waistcoat, and matching pant with trial fitting for weddings and events.",
+            fabric_suggestion="4.25m Suit Cloth",
             starting_price=5800.0,
             turnaround_days=9,
-            image_url="/catalogue/suit-bespoke.jpg",
-            is_featured=False,
+            image_url="/catalogue/suit-3piece.webp",
+            is_featured=True,
         ),
         CatalogueItem(
-            title="Heritage Bandhgala & Kurta Set",
-            category="KURTA",
-            description="Crisp mandarin collar, hand-felled placket, and relaxed side slits crafted for festive occasions.",
-            fabric_suggestion="2.75m Raw Silk, Linen, or Khadi Cotton",
-            starting_price=1450.0,
+            title="Safari Suit",
+            category="SAFARI",
+            description="Classic shirt-style safari jacket with pocket detailing and matching pant.",
+            fabric_suggestion="3.25m Suiting Cloth",
+            starting_price=2200.0,
             turnaround_days=5,
-            image_url="/catalogue/kurta-bandhgala.jpg",
+            image_url="/catalogue/safari-suit.webp",
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Kurta & Bandhgala",
+            category="KURTA",
+            description="Comfortable festive or daily wear kurta and bandhgala set.",
+            fabric_suggestion="2.75m Kurta Cloth (Cotton / Silk)",
+            starting_price=1100.0,
+            turnaround_days=5,
+            image_url="/catalogue/kurta-bandhgala.webp",
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Tailored Cotton Pyjama",
+            category="PYJAMA",
+            description="Simple straight-fit or chooridar cotton pyjama with comfortable waist fit.",
+            fabric_suggestion="2.00m Cotton Cloth",
+            starting_price=550.0,
+            turnaround_days=3,
+            image_url="/catalogue/pyjama-tailored.webp",
+            is_featured=True,
+        ),
+        CatalogueItem(
+            title="Waistcoat & Other Items",
+            category="OTHER",
+            description="Nehru jacket, Modi coat, Sherwani, or custom outfit and alteration work.",
+            fabric_suggestion="1.60m Jacket / Custom Cloth",
+            starting_price=1500.0,
+            turnaround_days=5,
+            image_url="/catalogue/waistcoat-other.webp",
             is_featured=True,
         ),
     ]
+    changed = False
+    existing_suit_3pc = existing_items.get("Charcoal 3-Piece Ceremonial Suit")
+    if existing_suit_3pc and existing_suit_3pc.image_url != "/catalogue/suit-3piece.webp":
+        existing_suit_3pc.image_url = "/catalogue/suit-3piece.webp"
+        existing_suit_3pc.is_featured = True
+        changed = True
     new_items = [s for s in samples if s.title not in existing_titles]
     if new_items:
         db.add_all(new_items)
+        changed = True
+    if changed:
         db.commit()
 
 

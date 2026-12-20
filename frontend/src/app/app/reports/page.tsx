@@ -14,11 +14,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function ReportsPage() {
-  const { lang, notify } = useAuth();
+  const { user, permissions, lang, notify } = useAuth();
+  const reportsBlocked = user?.role === "MANAGER" && !permissions.managerCanViewReports;
 
   const { data, isLoading } = useQuery({
     queryKey: ["reports-overview"],
     queryFn: () => apiRequest<any>("/api/reports/overview"),
+    enabled: !reportsBlocked,
   });
 
   const downloadFile = async (kind: "xlsx" | "csv") => {
@@ -35,6 +37,21 @@ export default function ReportsPage() {
       notify(err.message, "error");
     }
   };
+
+  if (reportsBlocked) {
+    return (
+      <AppShell>
+        <Card>
+          <CardContent className="p-8 text-center space-y-2">
+            <h1 className="font-display text-xl font-bold">Reports Restricted</h1>
+            <p className="text-sm text-[#5B626E]">
+              The shop owner has restricted Reports &amp; Exports access to Owner accounts only.
+            </p>
+          </CardContent>
+        </Card>
+      </AppShell>
+    );
+  }
 
   if (isLoading || !data) {
     return (

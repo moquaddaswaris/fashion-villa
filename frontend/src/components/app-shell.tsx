@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Globe,
   IndianRupee,
+  KeyRound,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -22,9 +23,13 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/providers";
+import { apiRequest } from "@/lib/api";
 import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
 import { tr, type DictKey, type Role } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ModalDialog } from "@/components/ui/dialog";
 
 interface NavItem {
   href: string;
@@ -48,10 +53,15 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, loading, lang, setLang, logout } = useAuth();
+  const { user, permissions, loading, lang, setLang, logout, notify } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [currPwd, setCurrPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [pwdBusy, setPwdBusy] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -63,7 +73,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <FashionVillaLoader fullScreen label="Loading Fashion Villa Atelier…" />;
   }
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (!item.roles.includes(user.role)) return false;
+    if (item.key === "reports" && user.role === "MANAGER" && !permissions.managerCanViewReports) {
+      return false;
+    }
+    return true;
+  });
   const dailyKeys: DictKey[] = ["dashboard", "newOrder", "orders", "customers", "production", "billing"];
   const dailyNav = visibleNav.filter((item) => dailyKeys.includes(item.key));
   const manageNav = visibleNav.filter((item) => !dailyKeys.includes(item.key));
@@ -145,9 +161,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="truncate text-xs font-semibold text-white">{user.name}</p>
             <Badge tone="accent">{user.role}</Badge>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-[#9AA4B2]">
-            {user.specialty || user.phone}
-          </p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="truncate text-[11px] text-[#9AA4B2]">
+              {user.specialty || user.phone}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setPwdOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#F2CC38] hover:underline cursor-pointer"
+            >
+              <KeyRound className="h-3 w-3" /> Password
+            </button>
+          </div>
         </div>
 
         <div className="flex gap-1.5">
@@ -309,6 +337,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </footer>
       </div>
+
+      <ModalDialog open={pwdOpen} onClose={() => setPwdOpen(false)} title="Change Account Password">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (newPwd.length < 6) {
+              notify("New password must be at least 6 characters", "error");
+              return;
+            }
+            if (newPwd !== confirmPwd) {
+              notify("New password and confirmation do not match", "error");
+              return;
+            }
+            setPwdBusy(true);
+            try {
+              const res = await apiRequest<{ message: string }>("/api/auth/change-password", {
+                method: "POST",
+                body: JSON.stringify({ currentPassword: currPwd, newPassword: newPwd }),
+              });
+              notify(res.message || "Password updated");
+              setCurrPwd("");
+              setNewPwd("");
+              setConfirmPwd("");
+              setPwdOpen(false);
+            } catch (err: any) {
+              notify(err.message || "Failed to update password", "error");
+            } finally {
+              setPwdBusy(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="mb-1 block text-xs font-medium">Current Password</label>
+            <Input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currPwd}
+              onChange={(e) => setCurrPwd(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">New Password (min 6 characters)</label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={newPwd}
+              onChange={(e) => setNewPwd(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">Confirm New Password</label>
+            <Input
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={confirmPwd}
+              onChange={(e) => setConfirmPwd(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPwdOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="accent" loading={pwdBusy} loadingText="Updating…">
+              Update Password
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

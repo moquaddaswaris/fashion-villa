@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.core.cache import app_cache
 from app.core.database import get_db
 from app.core.security import hash_password, require_roles
 from app.models.models import Attendance, User
@@ -16,13 +17,17 @@ def list_tailors(
     _: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
+    cached = app_cache.get("staff:tailors")
+    if cached is not None:
+        return cached
+
     tailors = (
         db.query(User)
         .filter(User.role == "TAILOR", User.is_active == True, User.is_archived == False)  # noqa: E712
         .order_by(User.name.asc())
         .all()
     )
-    return {
+    payload = {
         "tailors": [
             {
                 "id": t.id,
@@ -35,6 +40,7 @@ def list_tailors(
             for t in tailors
         ]
     }
+    return app_cache.set("staff:tailors", payload, ttl_seconds=120.0)
 
 
 @router.get("")
@@ -45,6 +51,7 @@ def list_staff(
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     staff = (
         db.query(User)
+        .options(selectinload(User.assigned_garments), selectinload(User.attendances))
         .filter(User.is_archived == False, User.role.in_(["OWNER", "MANAGER", "TAILOR"]))  # noqa: E712
         .order_by(User.role.asc(), User.name.asc())
         .all()
@@ -116,6 +123,7 @@ def create_staff(
         summary=f"Created staff account for {user.name} ({user.role})",
     )
     db.commit()
+    app_cache.invalidate_prefix("staff:")
     return {"id": user.id, "name": user.name, "role": user.role}
 
 
@@ -162,6 +170,8 @@ def update_staff(
         summary=f"Updated staff settings for {user.name}",
     )
     db.commit()
+    app_cache.invalidate_prefix(f"user:{staff_id}")
+    app_cache.invalidate_prefix("staff:")
     return {"id": user.id, "role": user.role, "isActive": user.is_active}
 
 

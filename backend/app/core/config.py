@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     jwt_secret: str = "stitchvilla-dev-access-secret-change-in-production"
     jwt_refresh_secret: str = "stitchvilla-dev-refresh-secret-change-in-production"
     access_token_expire_minutes: int = 60
-    refresh_token_expire_days: int = 14
+    refresh_token_expire_days: int = 90
     frontend_url: str = "http://localhost:3000"
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     upload_dir: str = str(BASE_DIR / "uploads")

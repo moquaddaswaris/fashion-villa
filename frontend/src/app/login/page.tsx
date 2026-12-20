@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/components/providers";
-import { FashionVillaEmblem } from "@/components/brand-elements";
+import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,14 +19,24 @@ const loginSchema = z.object({
 });
 
 export default function LoginPage() {
-  const { login, notify } = useAuth();
+  const { user, loading, login, notify } = useAuth();
   const router = useRouter();
   const [showPw, setShowPw] = useState(false);
+
+  useEffect(() => {
+    if (!loading && user) {
+      router.replace("/app");
+    }
+  }, [loading, user, router]);
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
     defaultValues: { identifier: "", password: "" },
   });
+
+  if (loading || user) {
+    return <FashionVillaLoader fullScreen label="Opening Staff Portal…" />;
+  }
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {

@@ -36,6 +36,13 @@ class ShopSettings(Base):
     manager_max_discount_pct: Mapped[float] = mapped_column(Float, default=15.0)
     manager_max_refund_amt: Mapped[float] = mapped_column(Float, default=1000.0)
     default_pay_model: Mapped[str] = mapped_column(String(20), default="BOTH")
+    appointments_open: Mapped[bool] = mapped_column(Boolean, default=True)
+    show_catalogue_prices: Mapped[bool] = mapped_column(Boolean, default=True)
+    announcement_banner: Mapped[str] = mapped_column(String(280), default="")
+    manager_can_view_reports: Mapped[bool] = mapped_column(Boolean, default=True)
+    manager_can_delete_orders: Mapped[bool] = mapped_column(Boolean, default=True)
+    tailor_can_view_customer_phone: Mapped[bool] = mapped_column(Boolean, default=True)
+    lock_completed_order_edits: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 

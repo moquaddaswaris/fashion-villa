@@ -3,7 +3,16 @@
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { apiRequest, getAccessToken, getRefreshToken, setTokens } from "@/lib/api";
+import {
+  API_BASE,
+  ApiError,
+  apiRequest,
+  getAccessToken,
+  getCachedUser,
+  getRefreshToken,
+  setCachedUser,
+  setTokens,
+} from "@/lib/api";
 import {
   beginTriggerLoading,
   captureActionTrigger,
@@ -12,6 +21,20 @@ import {
   subscribeGlobalActionBusy,
 } from "@/lib/action-feedback";
 import type { Lang, Role } from "@/lib/i18n";
+
+export interface ShopPermissions {
+  managerCanViewReports: boolean;
+  managerCanDeleteOrders: boolean;
+  tailorCanViewCustomerPhone: boolean;
+  lockCompletedOrderEdits: boolean;
+}
+
+const DEFAULT_PERMISSIONS: ShopPermissions = {
+  managerCanViewReports: true,
+  managerCanDeleteOrders: true,
+  tailorCanViewCustomerPhone: true,
+  lockCompletedOrderEdits: false,
+};
 
 export interface AuthUser {
   id: string;
@@ -25,6 +48,7 @@ export interface AuthUser {
 
 interface AuthContextValue {
   user: AuthUser | null;
+  permissions: ShopPermissions;
   loading: boolean;
   lang: Lang;
   setLang: (l: Lang) => Promise<void>;
@@ -44,7 +68,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 20_000,
+            staleTime: 60_000,
+            refetchOnWindowFocus: false,
             retry: 1,
           },
         },
@@ -52,6 +77,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [permissions, setPermissions] = useState<ShopPermissions>(DEFAULT_PERMISSIONS);
   const [loading, setLoading] = useState(true);
   const [lang, setLangState] = useState<Lang>("EN");
   const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
@@ -145,18 +171,35 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const token = getAccessToken();
-    if (!token) {
+    const access = getAccessToken();
+    const refresh = getRefreshToken();
+    if (!access && !refresh) {
       setLoading(false);
       return;
     }
-    apiRequest<{ user: AuthUser }>("/api/auth/me")
+
+    const cached = getCachedUser<AuthUser>();
+    if (cached) {
+      setUser(cached);
+      setLangState(cached.preferredLang || "EN");
+      setLoading(false);
+    }
+
+    apiRequest<{ user: AuthUser; permissions?: Partial<ShopPermissions> }>("/api/auth/me")
       .then((res) => {
         setUser(res.user);
+        setCachedUser(res.user);
         setLangState(res.user.preferredLang || "EN");
+        if (res.permissions) {
+          setPermissions({ ...DEFAULT_PERMISSIONS, ...res.permissions });
+        }
       })
-      .catch(() => {
-        setTokens(null, null);
+      .catch((err) => {
+        // Only log out this device if the server explicitly rejected the session (401/403)
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setTokens(null, null);
+          setUser(null);
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -171,32 +214,44 @@ export function Providers({ children }: { children: React.ReactNode }) {
       accessToken: string;
       refreshToken: string;
       user: AuthUser;
+      permissions?: Partial<ShopPermissions>;
     }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ identifier, password }),
     });
     setTokens(res.accessToken, res.refreshToken);
+    setCachedUser(res.user);
     setUser(res.user);
     setLangState(res.user.preferredLang || "EN");
+    if (res.permissions) {
+      setPermissions({ ...DEFAULT_PERMISSIONS, ...res.permissions });
+    }
     return res.user;
   };
 
   const logout = async () => {
     const rt = getRefreshToken();
-    if (rt) {
-      await apiRequest("/api/auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ refresh_token: rt }),
-      }).catch(() => {});
-    }
+    // Immediately clear ONLY this device's local session
     setTokens(null, null);
     setUser(null);
+    setPermissions(DEFAULT_PERMISSIONS);
     queryClient.clear();
+    if (rt) {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: rt }),
+        keepalive: true,
+      }).catch(() => {});
+    }
   };
 
   const setLang = async (next: Lang) => {
     setLangState(next);
     if (user) {
+      const updated = { ...user, preferredLang: next };
+      setUser(updated);
+      setCachedUser(updated);
       await apiRequest("/api/auth/language", {
         method: "PATCH",
         body: JSON.stringify({ preferredLang: next }),
@@ -206,7 +261,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthContext.Provider value={{ user, loading, lang, setLang, login, logout, notify }}>
+      <AuthContext.Provider value={{ user, permissions, loading, lang, setLang, login, logout, notify }}>
         <Suspense fallback={null}>
           <RouteTransitionWatcher />
         </Suspense>

@@ -1,28 +1,38 @@
 import re
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from sqlalchemy.orm import Session, selectinload
 
+from app.core.cache import app_cache
 from app.core.constants import MEASUREMENT_TEMPLATES, STAGE_META, compute_ledger_summary
 from app.core.database import get_db
 from app.models.models import Appointment, Customer, Enquiry, Order, ShopSettings
 from app.schemas.schemas import PublicAppointmentCreate, PublicEnquiryCreate
 from app.services.notifications import dispatch_email_task
+from app.services.shop_settings import get_shop_settings_cached
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
 
 
 @router.get("/info")
-def get_public_info(db: Session = Depends(get_db)):
-    shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
-    return {
+def get_public_info(response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    cached = app_cache.get("public:info")
+    if cached is not None:
+        return cached
+
+    shop = get_shop_settings_cached(db)
+    payload = {
         "shop": {
-            "shopName": shop.shop_name if shop else "Fashion Villa",
-            "brandName": shop.brand_name if shop else "StitchVilla",
-            "tagline": shop.tagline if shop else "We Make According To Your Choice",
-            "phone": shop.phone if shop else "+91 98765 43210",
-            "email": shop.email if shop else "atelier@fashionvilla.in",
-            "address": shop.address if shop else "Near Tower Chauk, Sarai Road, Gaya, Bihar - 823001",
-            "hoursJson": shop.hours_json if shop else '{"monSat":"10:00 AM - 8:30 PM","sun":"11:00 AM - 5:00 PM"}',
+            "shopName": shop["shopName"],
+            "brandName": shop["brandName"],
+            "tagline": shop["tagline"],
+            "phone": shop["phone"],
+            "email": shop["email"],
+            "address": shop["address"],
+            "hoursJson": shop["hoursJson"],
+            "appointmentsOpen": shop["appointmentsOpen"],
+            "showCataloguePrices": shop["showCataloguePrices"],
+            "announcementBanner": shop["announcementBanner"],
         },
         "services": [
             {
@@ -35,6 +45,7 @@ def get_public_info(db: Session = Depends(get_db)):
             if t["garmentType"] != "CUSTOM"
         ],
     }
+    return app_cache.set("public:info", payload, ttl_seconds=300.0)
 
 
 @router.post("/appointments", status_code=201)
@@ -43,6 +54,12 @@ def create_public_appointment(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
+    shop = get_shop_settings_cached(db)
+    if not shop.get("appointmentsOpen", True):
+        raise HTTPException(
+            status_code=403,
+            detail="Online appointment booking is currently paused. Please call the studio directly.",
+        )
     phone = payload.phone.strip()
     existing_customer = (
         db.query(Customer).filter(Customer.phone == phone, Customer.is_archived == False).first()  # noqa: E712
@@ -114,7 +131,12 @@ def track_order(
     db: Session = Depends(get_db),
 ):
     normalized = order_number.strip().upper()
-    order = db.query(Order).filter(Order.order_number == normalized, Order.is_archived == False).first()  # noqa: E712
+    order = (
+        db.query(Order)
+        .options(selectinload(Order.garments), selectinload(Order.payments))
+        .filter(Order.order_number == normalized, Order.is_archived == False)  # noqa: E712
+        .first()
+    )
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 

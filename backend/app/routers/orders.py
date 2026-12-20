@@ -23,6 +23,7 @@ from app.models.models import (
 from app.schemas.schemas import OrderCreate, OrderUpdate
 from app.services.audit import log_audit
 from app.services.notifications import dispatch_email_task
+from app.services.shop_settings import get_shop_settings_cached
 from app.services.numbering import (
     generate_next_customer_code,
     generate_next_order_number,
@@ -106,15 +107,19 @@ def list_orders(
             )
         )
 
-    base_q = db.query(Order.id).join(Customer).filter(*filters)
-    total = base_q.count()
-    page_ids = [
-        r[0]
-        for r in base_q.order_by(Order.created_at.desc())
+    paged_rows = (
+        db.query(Order.id, func.count(Order.id).over().label("total_count"))
+        .join(Customer)
+        .filter(*filters)
+        .order_by(Order.created_at.desc())
         .offset((page - 1) * pageSize)
         .limit(pageSize)
         .all()
-    ]
+    )
+    total = int(paged_rows[0].total_count) if paged_rows else 0
+    if not paged_rows and page > 1:
+        total = db.query(func.count(Order.id)).join(Customer).filter(*filters).scalar() or 0
+    page_ids = [r[0] for r in paged_rows]
 
     if not page_ids:
         return {
@@ -129,20 +134,15 @@ def list_orders(
         db.query(Order)
         .options(
             joinedload(Order.customer),
-            joinedload(Order.garments).joinedload(OrderGarment.assigned_tailor),
-            joinedload(Order.payments),
+            selectinload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            selectinload(Order.payments),
         )
         .filter(Order.id.in_(page_ids))
         .order_by(Order.created_at.desc())
         .all()
     )
-    seen_ids = set()
-    unique_orders = []
-    for o in orders:
-        if o.id not in seen_ids:
-            seen_ids.add(o.id)
-            unique_orders.append(o)
-    orders = unique_orders
+    shop = get_shop_settings_cached(db)
+    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
     return {
         "orders": [
             {
@@ -160,7 +160,7 @@ def list_orders(
                     "id": o.customer.id,
                     "customerCode": o.customer.customer_code,
                     "name": o.customer.name,
-                    "phone": o.customer.phone,
+                    "phone": o.customer.phone if show_phone else "Hidden",
                 },
                 "garments": [
                     {
@@ -445,6 +445,8 @@ def get_order_detail(
     qr_bytes = generate_order_qr_png_bytes(track_url)
     qr_data_url = "data:image/png;base64," + base64.b64encode(qr_bytes).decode("ascii")
 
+    shop = get_shop_settings_cached(db)
+    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
     return {
         "order": {
             "id": order.id,
@@ -463,8 +465,8 @@ def get_order_detail(
                 "id": order.customer.id,
                 "customerCode": order.customer.customer_code,
                 "name": order.customer.name,
-                "phone": order.customer.phone,
-                "address": order.customer.address,
+                "phone": order.customer.phone if show_phone else "Hidden",
+                "address": order.customer.address if show_phone else None,
             },
             "garments": [
                 {
@@ -608,6 +610,16 @@ def update_order(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    shop_cfg = get_shop_settings_cached(db)
+    if current_user.role != "OWNER":
+        if shop_cfg.get("lockCompletedOrderEdits", False) and order.status in ("READY", "DELIVERED"):
+            raise HTTPException(
+                status_code=403,
+                detail="Completed/ready orders are locked; Owner permission required",
+            )
+        if payload.status == "CANCELLED" and not shop_cfg.get("managerCanDeleteOrders", True):
+            raise HTTPException(status_code=403, detail="Only Owner can cancel orders")
+
     if current_user.role != "OWNER" and (payload.discountAmount is not None or payload.status == "CANCELLED"):
         shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
         if payload.discountAmount is not None and order.subtotal > 0 and shop:
@@ -673,6 +685,13 @@ def archive_order(
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    shop_cfg = get_shop_settings_cached(db)
+    if current_user.role != "OWNER":
+        if not shop_cfg.get("managerCanDeleteOrders", True):
+            raise HTTPException(status_code=403, detail="Only Owner can archive or cancel orders")
+        if shop_cfg.get("lockCompletedOrderEdits", False) and order.status in ("READY", "DELIVERED"):
+            raise HTTPException(status_code=403, detail="Completed/ready orders are locked; Owner approval required")
 
     order.is_archived = True
     order.archived_at = datetime.now(timezone.utc)

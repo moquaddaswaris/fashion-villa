@@ -17,10 +17,13 @@ import { ModalDialog } from "@/components/ui/dialog";
 
 const CATEGORY_OPTIONS = [
   { value: "SHIRT", label: "Shirt" },
-  { value: "TROUSERS", label: "Pants / Trousers" },
-  { value: "BLAZER", label: "Blazer / Sport Coat" },
+  { value: "TROUSERS", label: "Trouser / Pant" },
+  { value: "BLAZER", label: "Blazer / Coat" },
   { value: "SUIT", label: "2-Piece / 3-Piece Suit" },
-  { value: "KURTA", label: "Kurta / Ethnic" },
+  { value: "SAFARI", label: "Safari Suit" },
+  { value: "KURTA", label: "Kurta / Bandhgala" },
+  { value: "PYJAMA", label: "Pyjama" },
+  { value: "OTHER", label: "Other / Waistcoat" },
 ];
 
 export default function CatalogueManagerPage() {

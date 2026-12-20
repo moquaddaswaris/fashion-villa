@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.constants import GARMENT_STAGES, compute_ledger_summary
 from app.core.database import get_db
@@ -83,26 +83,18 @@ def get_dashboard_summary(
             ],
         }
 
-    # Query 1: Orders with customer, garments+tailors, and payments in one single SQL JOIN
+    # Query 1: Orders with customer, garments+tailors, and payments using selectinload (no cartesian row bloat)
     orders = (
         db.query(Order)
         .options(
             joinedload(Order.customer),
-            joinedload(Order.payments),
-            joinedload(Order.garments).joinedload(OrderGarment.assigned_tailor),
+            selectinload(Order.payments),
+            selectinload(Order.garments).joinedload(OrderGarment.assigned_tailor),
         )
         .filter(Order.is_archived == False, Order.status != "CANCELLED")  # noqa: E712
         .order_by(Order.created_at.desc())
         .all()
     )
-    # Deduplicate rows from joined collections
-    seen_order_ids = set()
-    unique_orders = []
-    for o in orders:
-        if o.id not in seen_order_ids:
-            seen_order_ids.add(o.id)
-            unique_orders.append(o)
-    orders = unique_orders
 
     garments = [g for o in orders for g in o.garments if not g.is_archived]
 

@@ -15,6 +15,11 @@ class LanguageUpdate(BaseModel):
     preferredLang: Literal["EN", "HI"]
 
 
+class ChangePasswordRequest(BaseModel):
+    currentPassword: str = Field(min_length=4, max_length=128)
+    newPassword: str = Field(min_length=6, max_length=128)
+
+
 class PublicAppointmentCreate(BaseModel):
     customerName: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=8, max_length=20)

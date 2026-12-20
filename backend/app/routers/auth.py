@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.core.cache import app_cache
 from app.core.database import get_db
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
@@ -10,12 +11,14 @@ from app.core.security import (
     create_refresh_token,
     decode_refresh_token,
     get_current_user,
+    hash_password,
     verify_password,
 )
 from app.core.security_middleware import rate_limiter
 from app.models.models import RefreshToken, User
-from app.schemas.schemas import LanguageUpdate, LoginRequest, RefreshRequest
+from app.schemas.schemas import ChangePasswordRequest, LanguageUpdate, LoginRequest, RefreshRequest
 from app.services.audit import log_audit
+from app.services.shop_settings import extract_permissions, get_shop_settings_cached
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
@@ -76,6 +79,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         "refreshToken": refresh_token,
         "tokenType": "bearer",
         "user": serialize_user(user),
+        "permissions": extract_permissions(get_shop_settings_cached(db)),
     }
 
 
@@ -113,6 +117,7 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
         "accessToken": new_access,
         "refreshToken": new_refresh,
         "user": serialize_user(user),
+        "permissions": extract_permissions(get_shop_settings_cached(db)),
     }
 
 
@@ -130,8 +135,11 @@ def logout(payload: RefreshRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
-def me(current_user: User = Depends(get_current_user)):
-    return {"user": serialize_user(current_user)}
+def me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return {
+        "user": serialize_user(current_user),
+        "permissions": extract_permissions(get_shop_settings_cached(db)),
+    }
 
 
 @router.patch("/language")
@@ -140,7 +148,10 @@ def update_language(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    current_user.preferred_lang = payload.preferredLang
+    db_user = db.query(User).filter(User.id == current_user.id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    db_user.preferred_lang = payload.preferredLang
     log_audit(
         db,
         actor_id=current_user.id,
@@ -151,4 +162,34 @@ def update_language(
         summary=f"Switched staff UI language preference to {payload.preferredLang}",
     )
     db.commit()
-    return {"id": current_user.id, "preferredLang": current_user.preferred_lang}
+    app_cache.invalidate_prefix(f"user:{current_user.id}")
+    return {"id": db_user.id, "preferredLang": db_user.preferred_lang}
+
+
+@router.post("/change-password")
+def change_own_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db_user = db.query(User).filter(User.id == current_user.id, User.is_archived == False).first()  # noqa: E712
+    if not db_user or not db_user.is_active:
+        raise HTTPException(status_code=404, detail="Account unavailable")
+    if not verify_password(payload.currentPassword, db_user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if payload.currentPassword == payload.newPassword:
+        raise HTTPException(status_code=400, detail="New password must be different from current password")
+
+    db_user.password_hash = hash_password(payload.newPassword)
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        actor_role=current_user.role,
+        action="CHANGE_OWN_PASSWORD",
+        entity_type="User",
+        entity_id=current_user.id,
+        summary=f"{db_user.name} updated their own login password",
+    )
+    db.commit()
+    app_cache.delete(f"user:{current_user.id}")
+    return {"message": "Password updated successfully"}

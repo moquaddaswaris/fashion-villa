@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.constants import compute_ledger_summary
@@ -7,8 +7,16 @@ from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import Expense, Order, OrderGarment, PaymentLedger, User
 from app.services.export_service import generate_orders_csv, generate_orders_xlsx
+from app.services.shop_settings import get_shop_settings_cached
 
 router = APIRouter(prefix="/api/reports", tags=["Reports"])
+
+
+def _ensure_reports_access(current_user: User, db: Session) -> None:
+    if current_user.role == "MANAGER":
+        shop = get_shop_settings_cached(db)
+        if not shop.get("managerCanViewReports", True):
+            raise HTTPException(status_code=403, detail="Owner has restricted Reports access for Managers")
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -17,9 +25,10 @@ def _as_utc(dt: datetime) -> datetime:
 
 @router.get("/overview")
 def get_reports_overview(
-    _: User = Depends(require_roles("OWNER", "MANAGER")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
+    _ensure_reports_access(current_user, db)
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
     week_start = today_start - timedelta(days=7)
@@ -118,9 +127,10 @@ def get_reports_overview(
 
 @router.get("/export/orders.xlsx")
 def export_orders_xlsx(
-    _: User = Depends(require_roles("OWNER", "MANAGER")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
+    _ensure_reports_access(current_user, db)
     orders = db.query(Order).filter(Order.is_archived == False).order_by(Order.created_at.desc()).all()  # noqa: E712
     xlsx_bytes = generate_orders_xlsx(orders)
     return Response(
@@ -132,9 +142,10 @@ def export_orders_xlsx(
 
 @router.get("/export/orders.csv")
 def export_orders_csv(
-    _: User = Depends(require_roles("OWNER", "MANAGER")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
+    _ensure_reports_access(current_user, db)
     orders = db.query(Order).filter(Order.is_archived == False).order_by(Order.created_at.desc()).all()  # noqa: E712
     csv_text = generate_orders_csv(orders)
     return Response(

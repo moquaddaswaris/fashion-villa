@@ -21,6 +21,7 @@ export default function ProductionBoardPage() {
   const qc = useQueryClient();
   const [stageFilter, setStageFilter] = useState("");
   const [delayedOnly, setDelayedOnly] = useState(false);
+  const [dueTodayOnly, setDueTodayOnly] = useState(false);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -54,6 +55,16 @@ export default function ProductionBoardPage() {
     onError: (err: Error) => notify(err.message, "error"),
   });
 
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const allGarments = data?.garments || [];
+  const overdueCount = allGarments.filter((g) => g.isDelayed && g.stage !== "READY").length;
+  const dueTodayCount = allGarments.filter(
+    (g) => !g.isDelayed && g.stage !== "READY" && g.stage !== "DELIVERED" && g.dueDate?.slice(0, 10) === todayKey
+  ).length;
+  const visibleGarments = dueTodayOnly
+    ? allGarments.filter((g) => g.dueDate?.slice(0, 10) === todayKey && g.stage !== "DELIVERED")
+    : allGarments;
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -63,9 +74,28 @@ export default function ProductionBoardPage() {
             <p className="text-sm text-[#5B626E]">
               5-stage stitching tracker • Rework requires a reason • Late work is flagged
             </p>
+            {!isLoading && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Badge tone={dueTodayCount > 0 ? "accent" : "neutral"}>
+                  Due Today: {dueTodayCount}
+                </Badge>
+                <Badge tone={overdueCount > 0 ? "danger" : "neutral"}>
+                  Overdue: {overdueCount}
+                </Badge>
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 rounded-lg border border-[#CFD6E0] bg-white px-3 py-2 text-sm">
+            <label className="inline-flex items-center gap-2 rounded-lg border border-[#CFD6E0] bg-white px-3 py-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dueTodayOnly}
+                onChange={(e) => setDueTodayOnly(e.target.checked)}
+                className="h-4 w-4 accent-[#1E3246]"
+              />
+              Due Today
+            </label>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-[#CFD6E0] bg-white px-3 py-2 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={delayedOnly}
@@ -89,16 +119,21 @@ export default function ProductionBoardPage() {
           <FashionVillaLoader label="Loading production board…" />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {(data?.garments || []).map((g) => {
+            {visibleGarments.map((g) => {
               const idx = GARMENT_STAGES.indexOf(g.stage);
               const maxNext = user?.role === "TAILOR" ? GARMENT_STAGES.length - 2 : GARMENT_STAGES.length - 1;
               const nextStage = idx >= 0 && idx < maxNext ? GARMENT_STAGES[idx + 1] : null;
               const prevStage = idx > 0 ? GARMENT_STAGES[idx - 1] : null;
 
               const snap = safeJsonParse<any>(g.measurementSnapshotJson, {});
+              const isDueToday =
+                !g.isDelayed &&
+                g.stage !== "READY" &&
+                g.stage !== "DELIVERED" &&
+                g.dueDate?.slice(0, 10) === todayKey;
 
               return (
-                <Card key={g.id} className={g.isDelayed ? "border-[#A12335]/60" : ""}>
+                <Card key={g.id} className={g.isDelayed ? "border-[#A12335]/60" : isDueToday ? "border-[#B45309]/50" : ""}>
                   <CardContent className="p-5 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -112,6 +147,7 @@ export default function ProductionBoardPage() {
                           {snap.clothMeters != null && (
                             <Badge tone="neutral">{snap.clothMeters}m cloth</Badge>
                           )}
+                          {isDueToday && <Badge tone="accent">Due Today</Badge>}
                           {g.isDelayed && (
                             <Badge tone="danger">
                               <AlertTriangle className="h-3 w-3" /> {tr("delayed", lang)}

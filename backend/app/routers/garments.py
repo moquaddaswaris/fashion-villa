@@ -10,6 +10,7 @@ from app.models.models import Order, OrderGarment, ShopSettings, StageLog, User
 from app.schemas.schemas import GarmentUpdate, StageUpdateInput
 from app.services.audit import log_audit
 from app.services.notifications import dispatch_email_task
+from app.services.shop_settings import get_shop_settings_cached
 
 router = APIRouter(prefix="/api/garments", tags=["Garments"])
 
@@ -48,6 +49,8 @@ def list_garments(
         query = query.filter(OrderGarment.stage == stage.strip())
 
     garments = query.order_by(OrderGarment.due_date.asc()).all()
+    shop = get_shop_settings_cached(db)
+    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
 
@@ -78,7 +81,7 @@ def list_garments(
                     "orderNumber": g.order.order_number,
                     "priority": g.order.priority,
                     "customerName": g.order.customer.name,
-                    "customerPhone": g.order.customer.phone,
+                    "customerPhone": g.order.customer.phone if show_phone else None,
                 },
             }
         )

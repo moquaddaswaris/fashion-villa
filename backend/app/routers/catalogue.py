@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.cache import app_cache
 from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import CatalogueItem, User
@@ -27,14 +28,23 @@ def _serialize_item(item: CatalogueItem) -> dict:
 
 @router.get("/api/public/catalogue")
 def list_public_catalogue(
+    response: Response,
     category: str = Query(default=""),
     db: Session = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    cat = category.strip().upper()
+    cache_key = f"public:catalogue:{cat}"
+    cached = app_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     query = db.query(CatalogueItem).filter(CatalogueItem.is_archived == False)  # noqa: E712
-    if category.strip():
-        query = query.filter(CatalogueItem.category == category.strip().upper())
+    if cat:
+        query = query.filter(CatalogueItem.category == cat)
     items = query.order_by(CatalogueItem.is_featured.desc(), CatalogueItem.created_at.desc()).all()
-    return {"items": [_serialize_item(i) for i in items]}
+    payload = {"items": [_serialize_item(i) for i in items]}
+    return app_cache.set(cache_key, payload, ttl_seconds=300.0)
 
 
 @router.get("/api/catalogue")
@@ -90,6 +100,7 @@ def create_catalogue_item(
     )
     db.commit()
     db.refresh(item)
+    app_cache.invalidate_prefix("public:catalogue:")
     return {"item": _serialize_item(item)}
 
 
@@ -127,6 +138,7 @@ def update_catalogue_item_json(
         summary=f"Updated catalogue item '{item.title}'",
     )
     db.commit()
+    app_cache.invalidate_prefix("public:catalogue:")
     return {"item": _serialize_item(item)}
 
 
@@ -169,6 +181,7 @@ def update_catalogue_item_form(
     )
     db.commit()
     db.refresh(item)
+    app_cache.invalidate_prefix("public:catalogue:")
     return {"item": _serialize_item(item)}
 
 
@@ -192,4 +205,5 @@ def archive_catalogue_item(
         summary=f"Archived catalogue item '{item.title}'",
     )
     db.commit()
+    app_cache.invalidate_prefix("public:catalogue:")
     return {"id": item.id, "isArchived": True}
