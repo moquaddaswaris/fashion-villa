@@ -1,6 +1,6 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.constants import MEASUREMENT_TEMPLATES
 from app.core.database import get_db
@@ -20,11 +20,12 @@ def get_templates(_: User = Depends(get_current_user)):
 @router.get("/customer/{customer_id}")
 def list_customer_measurements(
     customer_id: str,
-    _: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    _: User = Depends(require_roles("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
     profiles = (
         db.query(MeasurementProfile)
+        .options(joinedload(MeasurementProfile.recorded_by))
         .filter(MeasurementProfile.customer_id == customer_id)
         .order_by(MeasurementProfile.garment_type.asc(), MeasurementProfile.version.desc())
         .all()

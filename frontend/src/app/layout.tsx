@@ -3,7 +3,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
-  title: "Fashion Villa — StitchVilla Bespoke Tailoring & Atelier OS",
+  title: "Fashion Villa | Custom Menswear & Tailoring Studio",
   description:
     "Bespoke tailoring atelier & StitchVilla management system for customers, measurements, fabric custody, stitching workflow, and billing.",
   manifest: "/manifest.webmanifest",

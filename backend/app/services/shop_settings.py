@@ -31,6 +31,7 @@ def serialize_shop_settings(s: ShopSettings | None) -> dict:
             "managerCanDeleteOrders": True,
             "tailorCanViewCustomerPhone": True,
             "lockCompletedOrderEdits": False,
+            "defaultCuttingMasterId": None,
         }
 
     return {
@@ -56,6 +57,7 @@ def serialize_shop_settings(s: ShopSettings | None) -> dict:
         "managerCanDeleteOrders": bool(getattr(s, "manager_can_delete_orders", True)),
         "tailorCanViewCustomerPhone": bool(getattr(s, "tailor_can_view_customer_phone", True)),
         "lockCompletedOrderEdits": bool(getattr(s, "lock_completed_order_edits", False)),
+        "defaultCuttingMasterId": getattr(s, "default_cutting_master_id", None) or None,
     }
 
 

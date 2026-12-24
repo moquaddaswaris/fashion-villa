@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
-import { GARMENT_STAGES, STAGE_LABELS, tr, type GarmentStage } from "@/lib/i18n";
+import { GARMENT_STAGES, STAGE_LABELS, getStageActionLabel, tr, type GarmentStage } from "@/lib/i18n";
 import { formatDate, safeJsonParse } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,12 +32,13 @@ export default function ProductionBoardPage() {
   const [reworkModal, setReworkModal] = useState<{ id: string; toStage: string } | null>(null);
   const [reworkReason, setReworkReason] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["garments", stageFilter, delayedOnly],
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["garments", user?.id, stageFilter, delayedOnly],
     queryFn: () =>
       apiRequest<{ garments: any[] }>(
         `/api/garments?stage=${encodeURIComponent(stageFilter)}&delayed=${delayedOnly}`
       ),
+    enabled: Boolean(user),
   });
 
   const stageMutation = useMutation({
@@ -116,12 +117,28 @@ export default function ProductionBoardPage() {
         </div>
 
         {isLoading ? (
-          <FashionVillaLoader label="Loading production board…" />
+          <WireframePageLoader cards={4} compact />
+        ) : isError ? (
+          <Card>
+            <CardContent className="py-10 text-center space-y-3">
+              <p className="text-sm font-medium text-[#A12335]">
+                {(error as Error)?.message || "Could not load stitching work."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {visibleGarments.map((g) => {
               const idx = GARMENT_STAGES.indexOf(g.stage);
-              const maxNext = user?.role === "TAILOR" ? GARMENT_STAGES.length - 2 : GARMENT_STAGES.length - 1;
+              const maxNext =
+                user?.role === "CUTTING_MASTER"
+                  ? 2
+                  : user?.role === "TAILOR"
+                  ? GARMENT_STAGES.length - 2
+                  : GARMENT_STAGES.length - 1;
               const nextStage = idx >= 0 && idx < maxNext ? GARMENT_STAGES[idx + 1] : null;
               const prevStage = idx > 0 ? GARMENT_STAGES[idx - 1] : null;
 
@@ -185,7 +202,7 @@ export default function ProductionBoardPage() {
                             loadingText="Updating…"
                             onClick={() => stageMutation.mutate({ id: g.id, toStage: nextStage })}
                           >
-                            {STAGE_LABELS[nextStage][lang === "HI" ? "hi" : "en"]}
+                            {getStageActionLabel(nextStage, user?.role, lang)}
                             <ArrowRight className="h-3.5 w-3.5" />
                           </Button>
                         );

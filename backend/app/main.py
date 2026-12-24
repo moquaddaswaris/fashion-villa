@@ -9,7 +9,9 @@ from sqlalchemy import inspect, text
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
+from app.core.phone import normalize_indian_phone
 from app.core.security_middleware import SecurityAndRateLimitMiddleware
+from app.models.models import User
 from app.routers import (
     appointments,
     auth,
@@ -30,29 +32,65 @@ from app.seed import seed_database
 
 
 def _ensure_shop_settings_columns() -> None:
-    """Safely add newly introduced shop_settings columns on existing SQLite/Postgres DBs."""
+    """Safely add newly introduced columns on existing SQLite/Postgres DBs."""
     inspector = inspect(engine)
-    if not inspector.has_table("shop_settings"):
-        return
-    existing = {col["name"] for col in inspector.get_columns("shop_settings")}
     is_sqlite = settings.database_url.startswith("sqlite")
     bool_true = "1" if is_sqlite else "TRUE"
     bool_false = "0" if is_sqlite else "FALSE"
-    additions = [
-        ("appointments_open", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
-        ("show_catalogue_prices", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
-        ("announcement_banner", "VARCHAR(280) NOT NULL DEFAULT ''"),
-        ("manager_can_view_reports", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
-        ("manager_can_delete_orders", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
-        ("tailor_can_view_customer_phone", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
-        ("lock_completed_order_edits", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+
+    if inspector.has_table("shop_settings"):
+        existing = {col["name"] for col in inspector.get_columns("shop_settings")}
+        additions = [
+            ("appointments_open", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("show_catalogue_prices", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("announcement_banner", "VARCHAR(280) NOT NULL DEFAULT ''"),
+            ("manager_can_view_reports", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("manager_can_delete_orders", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("tailor_can_view_customer_phone", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("lock_completed_order_edits", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("default_cutting_master_id", "VARCHAR(32) NULL"),
+        ]
+        missing = [(name, ddl) for name, ddl in additions if name not in existing]
+        if missing:
+            with engine.begin() as conn:
+                for col_name, col_ddl in missing:
+                    conn.execute(text(f"ALTER TABLE shop_settings ADD COLUMN {col_name} {col_ddl}"))
+
+    if inspector.has_table("order_garments"):
+        garment_cols = {col["name"] for col in inspector.get_columns("order_garments")}
+        if "assigned_cutting_master_id" not in garment_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE order_garments ADD COLUMN assigned_cutting_master_id VARCHAR(32) NULL"))
+
+    perf_indexes = [
+        "CREATE INDEX IF NOT EXISTS ix_orders_active_status_created ON orders (is_archived, status, created_at)",
+        "CREATE INDEX IF NOT EXISTS ix_garments_active_stage_due ON order_garments (is_archived, stage, due_date)",
+        "CREATE INDEX IF NOT EXISTS ix_expenses_active_date ON expenses (is_archived, expense_date)",
+        "CREATE INDEX IF NOT EXISTS ix_appointments_status_created ON appointments (status, created_at)",
+        "CREATE INDEX IF NOT EXISTS ix_enquiries_status_created ON enquiries (status, created_at)",
     ]
-    missing = [(name, ddl) for name, ddl in additions if name not in existing]
-    if not missing:
-        return
     with engine.begin() as conn:
-        for col_name, col_ddl in missing:
-            conn.execute(text(f"ALTER TABLE shop_settings ADD COLUMN {col_name} {col_ddl}"))
+        for ddl in perf_indexes:
+            try:
+                conn.execute(text(ddl))
+            except Exception:
+                pass
+
+
+def _normalize_existing_user_phones(db) -> None:
+    """Clean up any staff phones stored with spaces/dashes so 10-digit login always works."""
+    users = db.query(User).all()
+    existing = {u.phone for u in users}
+    changed = False
+    for u in users:
+        norm = normalize_indian_phone(u.phone)
+        if norm and norm != u.phone and norm not in existing:
+            existing.discard(u.phone)
+            existing.add(norm)
+            u.phone = norm
+            changed = True
+    if changed:
+        db.commit()
 
 
 @asynccontextmanager
@@ -70,6 +108,7 @@ async def lifespan(_app: FastAPI):
             )
         )
         db.commit()
+        _normalize_existing_user_phones(db)
         seed_database(db)
     finally:
         db.close()

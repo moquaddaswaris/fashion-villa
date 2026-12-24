@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.cache import app_cache
 from app.core.database import get_db
+from app.core.phone import normalize_indian_phone, phone_lookup_variants
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -42,8 +43,10 @@ def serialize_user(u: User) -> dict:
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ident = payload.identifier.strip()
     ident_norm = ident.lower()
+    phone_candidates = phone_lookup_variants(ident) if "@" not in ident else []
+    rate_key_ident = normalize_indian_phone(ident) or ident_norm
     client_ip = request.client.host if request.client else "unknown"
-    fail_key = f"fail:{client_ip}:{ident_norm}"
+    fail_key = f"fail:{client_ip}:{rate_key_ident}"
 
     if rate_limiter.is_locked(fail_key):
         raise HTTPException(
@@ -51,11 +54,12 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             detail="Too many failed attempts. Please wait 10 minutes before trying again.",
         )
 
+    phone_filter = User.phone.in_(phone_candidates) if phone_candidates else (User.phone == ident)
     user = (
         db.query(User)
         .filter(
             User.is_archived == False,  # noqa: E712
-            or_(User.phone == ident, User.email == ident_norm),
+            or_(phone_filter, User.email == ident_norm),
         )
         .first()
     )

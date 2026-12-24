@@ -149,7 +149,7 @@ class StaffCreate(BaseModel):
     phone: str = Field(min_length=8, max_length=20)
     email: Optional[str] = None
     password: str = Field(min_length=6)
-    role: Literal["MANAGER", "TAILOR"]
+    role: Literal["MANAGER", "CUTTING_MASTER", "TAILOR"]
     specialty: Optional[str] = None
     preferredLang: Literal["EN", "HI"] = "EN"
     payModel: Literal["SALARY", "PIECE_RATE", "BOTH"] = "BOTH"

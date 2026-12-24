@@ -112,7 +112,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      captureActionTrigger(interactive);
+      const isCardOrBlockLink =
+        interactive.tagName === "A" &&
+        (interactive.offsetHeight > 56 ||
+          Boolean(interactive.querySelector(".stitch-card, p, h1, h2, h3, h4")));
+      const skipInlineSpinner = Boolean(
+        interactive.closest("aside, nav, [data-no-btn-loading='true']") || isCardOrBlockLink
+      );
+      if (!skipInlineSpinner) {
+        captureActionTrigger(interactive);
+      }
 
       if (interactive.tagName === "A") {
         const anchor = interactive as HTMLAnchorElement;
@@ -133,8 +142,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
             (nextUrl.pathname !== window.location.pathname || nextUrl.search !== window.location.search)
           ) {
             clearNav();
-            activeNavTriggerRef.current = anchor;
-            beginTriggerLoading(anchor);
+            if (!skipInlineSpinner) {
+              activeNavTriggerRef.current = anchor;
+              beginTriggerLoading(anchor);
+            }
             setNavBusy(true);
             navSafetyTimerRef.current = window.setTimeout(clearNav, 8000);
           }
@@ -193,6 +204,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         if (res.permissions) {
           setPermissions({ ...DEFAULT_PERMISSIONS, ...res.permissions });
         }
+        if (cached && cached.id !== res.user.id) {
+          queryClient.clear();
+        }
       })
       .catch((err) => {
         // Only log out this device if the server explicitly rejected the session (401/403)
@@ -219,6 +233,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       method: "POST",
       body: JSON.stringify({ identifier, password }),
     });
+    queryClient.clear();
     setTokens(res.accessToken, res.refreshToken);
     setCachedUser(res.user);
     setUser(res.user);

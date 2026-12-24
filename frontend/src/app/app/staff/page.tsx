@@ -6,7 +6,7 @@ import { CheckCircle2, Pencil, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
-import { tr } from "@/lib/i18n";
+import { ROLE_LABELS, tr, type Role } from "@/lib/i18n";
 import { formatINR } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,10 @@ export default function StaffPage() {
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("stitch123");
-  const [role, setRole] = useState<"TAILOR" | "MANAGER">("TAILOR");
+  const [role, setRole] = useState<"MANAGER" | "CUTTING_MASTER" | "TAILOR">("TAILOR");
   const [specialty, setSpecialty] = useState("");
   const [payModel, setPayModel] = useState<"SALARY" | "PIECE_RATE" | "BOTH">("BOTH");
   const [monthlySalary, setMonthlySalary] = useState("12000");
@@ -40,6 +41,7 @@ export default function StaffPage() {
     setEditingStaff(null);
     setName("");
     setPhone("");
+    setPhoneError("");
     setEmail("");
     setPassword("stitch123");
     setRole("TAILOR");
@@ -55,9 +57,10 @@ export default function StaffPage() {
     setEditingStaff(s);
     setName(s.name || "");
     setPhone(s.phone || "");
+    setPhoneError("");
     setEmail(s.email || "");
     setPassword("");
-    setRole(s.role === "MANAGER" ? "MANAGER" : "TAILOR");
+    setRole(s.role === "MANAGER" ? "MANAGER" : s.role === "CUTTING_MASTER" ? "CUTTING_MASTER" : "TAILOR");
     setSpecialty(s.specialty || "");
     setPayModel((s.payModel as any) || "BOTH");
     setMonthlySalary(String(s.monthlySalary ?? 0));
@@ -78,14 +81,21 @@ export default function StaffPage() {
     },
   });
 
+  const normalizeIndianPhone = (raw: string) => {
+    let digits = raw.replace(/\D/g, "");
+    if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+    else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+    return digits;
+  };
+
   const saveStaff = useMutation({
-    mutationFn: () => {
+    mutationFn: (cleanPhone: string) => {
       if (editingStaff) {
         return apiRequest(`/api/staff/${editingStaff.id}`, {
           method: "PATCH",
           body: JSON.stringify({
             name,
-            phone,
+            phone: cleanPhone,
             email,
             ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
             ...(editingStaff.role !== "OWNER" ? { role, isActive } : {}),
@@ -100,7 +110,7 @@ export default function StaffPage() {
         method: "POST",
         body: JSON.stringify({
           name,
-          phone,
+          phone: cleanPhone,
           email: email || undefined,
           password,
           role,
@@ -113,6 +123,9 @@ export default function StaffPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["staff-list"] });
+      qc.invalidateQueries({ queryKey: ["staff-tailors"] });
+      qc.invalidateQueries({ queryKey: ["staff-cutting-masters"] });
+      qc.invalidateQueries({ queryKey: ["shop-settings"] });
       setModalOpen(false);
       notify(editingStaff ? "Staff profile updated" : "Staff account created");
     },
@@ -144,7 +157,9 @@ export default function StaffPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-lg font-bold">{s.name}</h3>
-                      <Badge tone="accent">{s.role}</Badge>
+                      <Badge tone="accent">
+                        {ROLE_LABELS[s.role as Role]?.[lang === "HI" ? "hi" : "en"] || s.role}
+                      </Badge>
                       {!s.isActive && <Badge tone="danger">Inactive</Badge>}
                     </div>
                     <p className="text-xs text-[#5B626E]">
@@ -207,7 +222,14 @@ export default function StaffPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            saveStaff.mutate();
+            const cleanPhone = normalizeIndianPhone(phone);
+            if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+              setPhoneError("Enter a valid 10-digit mobile number (e.g. 9876543210)");
+              return;
+            }
+            setPhoneError("");
+            setPhone(cleanPhone);
+            saveStaff.mutate(cleanPhone);
           }}
           className="space-y-4"
         >
@@ -217,8 +239,23 @@ export default function StaffPage() {
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">Phone *</label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+              <label className="mb-1 block text-xs font-medium">Mobile Number (10 digits) *</label>
+              <Input
+                type="tel"
+                inputMode="numeric"
+                value={phone}
+                onChange={(e) => {
+                  setPhoneError("");
+                  setPhone(e.target.value);
+                }}
+                placeholder="9876543210"
+                required
+              />
+              {phoneError ? (
+                <p className="mt-1 text-xs text-[#A12335]">{phoneError}</p>
+              ) : (
+                <p className="mt-1 text-[11px] text-[#5B626E]">Spaces or +91 are cleaned automatically</p>
+              )}
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -244,6 +281,7 @@ export default function StaffPage() {
                 <label className="mb-1 block text-xs font-medium">Role</label>
                 <Select value={role} onChange={(e) => setRole(e.target.value as any)}>
                   <option value="TAILOR">Tailor</option>
+                  <option value="CUTTING_MASTER">Cutting Master</option>
                   <option value="MANAGER">Manager</option>
                 </Select>
               </div>

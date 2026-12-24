@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Archive, ChevronLeft, ChevronRight, Plus, Search, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -119,7 +119,7 @@ export default function CustomersPage() {
                   {isLoading ? (
                     <tr>
                       <td colSpan={6} className="px-5 py-4 text-center">
-                        <FashionVillaLoader compact label="Loading customers…" />
+                        <WireframePageLoader compact cards={2} />
                       </td>
                     </tr>
                   ) : (

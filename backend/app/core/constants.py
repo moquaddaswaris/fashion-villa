@@ -1,6 +1,6 @@
 from typing import Dict, List, Any
 
-ROLES = ("OWNER", "MANAGER", "TAILOR", "CUSTOMER")
+ROLES = ("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR", "CUSTOMER")
 
 GARMENT_STAGES = [
     "ORDER_RECEIVED",

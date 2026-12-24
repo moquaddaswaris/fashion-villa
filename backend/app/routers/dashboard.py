@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy import text
+from sqlalchemy import or_, text
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.cache import app_cache
 from app.core.constants import GARMENT_STAGES, compute_ledger_summary
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -30,58 +31,81 @@ def get_dashboard_summary(
     db: Session = Depends(get_db),
 ):
     today_start = _start_of_today()
+    today_key = today_start.strftime("%Y-%m-%d")
+    cache_key = (
+        f"dashboard:{current_user.role}:{current_user.id}:{today_key}"
+        if current_user.role in ("TAILOR", "CUTTING_MASTER")
+        else f"dashboard:owner:{today_key}"
+    )
+    cached = app_cache.get(cache_key)
+    if cached is not None:
+        return cached
 
-    if current_user.role == "TAILOR":
-        my_garments = (
+    if current_user.role in ("TAILOR", "CUTTING_MASTER"):
+        garment_query = (
             db.query(OrderGarment)
             .join(Order)
             .options(
                 joinedload(OrderGarment.order).joinedload(Order.customer),
             )
             .filter(
-                OrderGarment.assigned_tailor_id == current_user.id,
                 OrderGarment.is_archived == False,  # noqa: E712
                 Order.is_archived == False,  # noqa: E712
                 Order.status != "CANCELLED",
             )
-            .order_by(OrderGarment.due_date.asc())
-            .all()
         )
+        if current_user.role == "CUTTING_MASTER":
+            garment_query = garment_query.filter(
+                OrderGarment.stage.in_(["ORDER_RECEIVED", "CUTTING"]),
+                (OrderGarment.assigned_cutting_master_id == current_user.id)
+                | OrderGarment.assigned_cutting_master_id.is_(None),
+            )
+        else:
+            garment_query = garment_query.filter(
+                OrderGarment.assigned_tailor_id == current_user.id,
+                OrderGarment.stage.in_(["STITCHING", "READY", "DELIVERED"]),
+            )
+
+        my_garments = garment_query.order_by(OrderGarment.due_date.asc()).all()
         pending = [g for g in my_garments if g.stage not in ("READY", "DELIVERED")]
         completed = [g for g in my_garments if g.stage in ("READY", "DELIVERED")]
         delayed = [g for g in pending if _as_utc(g.due_date) < today_start]
 
-        return {
-            "role": "TAILOR",
-            "counts": {
-                "assignedActive": len(pending),
-                "delayed": len(delayed),
-                "completed": len(completed),
-                "reworkCount": sum(g.rework_count for g in my_garments),
+        return app_cache.set(
+            cache_key,
+            {
+                "role": current_user.role,
+                "counts": {
+                    "assignedActive": len(pending),
+                    "delayed": len(delayed),
+                    "completed": len(completed),
+                    "reworkCount": sum(g.rework_count for g in my_garments),
+                },
+                "tasks": [
+                    {
+                        "id": g.id,
+                        "garmentCode": g.garment_code,
+                        "garmentType": g.garment_type,
+                        "title": g.title,
+                        "stage": g.stage,
+                        "dueDate": g.due_date.isoformat(),
+                        "isDelayed": g.stage != "DELIVERED" and _as_utc(g.due_date) < today_start,
+                        "hasIssue": g.has_issue,
+                        "issueNote": g.issue_note,
+                        "designNotes": g.design_notes,
+                        "measurementSnapshotJson": g.measurement_snapshot_json,
+                        "order": {
+                            "id": g.order.id,
+                            "orderNumber": g.order.order_number,
+                            "priority": g.order.priority,
+                            "customerName": g.order.customer.name,
+                        },
+                    }
+                    for g in my_garments
+                ],
             },
-            "tasks": [
-                {
-                    "id": g.id,
-                    "garmentCode": g.garment_code,
-                    "garmentType": g.garment_type,
-                    "title": g.title,
-                    "stage": g.stage,
-                    "dueDate": g.due_date.isoformat(),
-                    "isDelayed": g.stage != "DELIVERED" and _as_utc(g.due_date) < today_start,
-                    "hasIssue": g.has_issue,
-                    "issueNote": g.issue_note,
-                    "designNotes": g.design_notes,
-                    "measurementSnapshotJson": g.measurement_snapshot_json,
-                    "order": {
-                        "id": g.order.id,
-                        "orderNumber": g.order.order_number,
-                        "priority": g.order.priority,
-                        "customerName": g.order.customer.name,
-                    },
-                }
-                for g in my_garments
-            ],
-        }
+            ttl_seconds=15.0,
+        )
 
     # Query 1: Orders with customer, garments+tailors, and payments using selectinload (no cartesian row bloat)
     orders = (
@@ -116,10 +140,15 @@ def get_dashboard_summary(
         {"today_start": today_start},
     ).mappings().first()
 
-    # Query 3: Active tailors
+    # Query 3: Active tailors & cutting masters
     tailors = (
         db.query(User)
-        .filter(User.role == "TAILOR", User.is_active == True, User.is_archived == False)  # noqa: E712
+        .filter(
+            User.role.in_(["TAILOR", "CUTTING_MASTER"]),
+            User.is_active == True,  # noqa: E712
+            User.is_archived == False,  # noqa: E712
+        )
+        .order_by(User.role.asc(), User.name.asc())
         .all()
     )
 
@@ -152,9 +181,11 @@ def get_dashboard_summary(
         if g.stage in stage_counts:
             stage_counts[g.stage] += 1
 
-    return {
-        "role": current_user.role,
-        "counts": {
+    return app_cache.set(
+        cache_key,
+        {
+            "role": current_user.role,
+            "counts": {
             "totalOrders": len(orders),
             "openOrders": len([o for o in orders if o.status != "DELIVERED"]),
             "totalCustomers": total_customers,
@@ -225,11 +256,30 @@ def get_dashboard_summary(
             {
                 "id": t.id,
                 "name": t.name,
+                "role": t.role,
                 "specialty": t.specialty,
-                "activeCount": len([g for g in active_garments if g.assigned_tailor_id == t.id]),
-                "delayedCount": len([g for g in delayed_garments if g.assigned_tailor_id == t.id]),
+                "activeCount": (
+                    len([
+                        g for g in active_garments
+                        if g.stage in ("ORDER_RECEIVED", "CUTTING")
+                        and g.assigned_cutting_master_id in (t.id, None)
+                    ])
+                    if t.role == "CUTTING_MASTER"
+                    else len([g for g in active_garments if g.assigned_tailor_id == t.id and g.stage in ("STITCHING", "READY")])
+                ),
+                "delayedCount": (
+                    len([
+                        g for g in delayed_garments
+                        if g.stage in ("ORDER_RECEIVED", "CUTTING")
+                        and g.assigned_cutting_master_id in (t.id, None)
+                    ])
+                    if t.role == "CUTTING_MASTER"
+                    else len([g for g in delayed_garments if g.assigned_tailor_id == t.id and g.stage in ("STITCHING", "READY")])
+                ),
             }
             for t in tailors
         ],
         "recentAuditLogs": [],
-    }
+        },
+        ttl_seconds=15.0,
+    )

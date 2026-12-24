@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { formatINR, safeJsonParse } from "@/lib/utils";
@@ -642,7 +642,7 @@ function NewOrderInner() {
 
 export default function NewOrderPage() {
   return (
-    <Suspense fallback={<AppShell><FashionVillaLoader label="Loading order builder…" /></AppShell>}>
+    <Suspense fallback={<AppShell><WireframePageLoader cards={2} /></AppShell>}>
       <NewOrderInner />
     </Suspense>
   );

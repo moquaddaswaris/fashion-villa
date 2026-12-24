@@ -38,6 +38,7 @@ export function flashPressedState(el: HTMLElement | null) {
 
 export function captureActionTrigger(el: HTMLElement | null) {
   if (!el) return;
+  if (el.closest("aside, nav, [data-no-btn-loading='true']")) return;
   syncTriggerEl = el;
   lastClickTrigger = { el, ts: performance.now() };
   flashPressedState(el);

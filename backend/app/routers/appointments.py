@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.cache import app_cache
 from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import Appointment, Customer, Enquiry, User
@@ -76,6 +77,7 @@ def update_appointment_status(
         summary=f"Appointment for {appt.customer_name} marked {status_val}",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
 
     if status_val == "CONFIRMED" and appt.email:
         background_tasks.add_task(
@@ -102,6 +104,7 @@ def update_enquiry_status(
     enq.status = str(body.get("status") or "IN_PROGRESS")
     enq.handled_by_id = current_user.id
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
     return {"id": enq.id, "status": enq.status}
 
 
@@ -142,4 +145,5 @@ def convert_to_customer(
             enq.handled_by_id = current_user.id
 
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
     return {"customer": {"id": customer.id, "name": customer.name, "customerCode": customer.customer_code}}

@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, IndianRupee, Pencil, Printer, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
+import { FashionVillaEmblem, WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { GARMENT_STAGES, STAGE_LABELS, type GarmentStage } from "@/lib/i18n";
@@ -55,7 +55,7 @@ export default function OrderDetailPage() {
     enabled: user?.role === "OWNER",
   });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["order", params.id],
     queryFn: () => apiRequest<any>(`/api/orders/${params.id}`),
   });
@@ -153,10 +153,28 @@ export default function OrderDetailPage() {
     }
   };
 
-  if (isLoading || !data) {
+  if (isLoading) {
     return (
       <AppShell>
-        <FashionVillaLoader label="Loading order details…" />
+        <WireframePageLoader cards={2} />
+      </AppShell>
+    );
+  }
+
+  if (isError || !data?.order) {
+    return (
+      <AppShell>
+        <Card>
+          <CardContent className="p-8 text-center space-y-3">
+            <h1 className="font-display text-xl font-bold text-[#111418]">Could Not Load Order Details</h1>
+            <p className="text-sm text-[#5B626E]">
+              {(error as Error)?.message || "Order not found or temporarily unavailable."}
+            </p>
+            <Link href="/app/orders" className="inline-block">
+              <Button variant="outline">Back to Orders</Button>
+            </Link>
+          </CardContent>
+        </Card>
       </AppShell>
     );
   }
@@ -196,7 +214,7 @@ export default function OrderDetailPage() {
                 <Pencil className="h-4 w-4" /> Edit Order
               </Button>
             )}
-            {user?.role !== "TAILOR" && (
+            {user?.role !== "TAILOR" && user?.role !== "CUTTING_MASTER" && (
               <>
                 <Button variant="outline" onClick={downloadPdf}>
                   <Download className="h-4 w-4" /> PDF Invoice
@@ -264,7 +282,7 @@ export default function OrderDetailPage() {
                     <Badge tone={g.stage === "READY" || g.stage === "DELIVERED" ? "success" : "info"}>
                       {STAGE_LABELS[g.stage as GarmentStage]?.[lang === "HI" ? "hi" : "en"] || g.stage}
                     </Badge>
-                    {user?.role !== "TAILOR" && (
+                    {user?.role !== "TAILOR" && user?.role !== "CUTTING_MASTER" && (
                       <span className="text-sm font-bold">{formatINR(g.stitchingCharge)}</span>
                     )}
                     {user?.role === "OWNER" && (
@@ -337,7 +355,7 @@ export default function OrderDetailPage() {
                         <option
                           key={st}
                           value={st}
-                          disabled={user?.role === "TAILOR" && st === "DELIVERED"}
+                          disabled={(user?.role === "TAILOR" || user?.role === "CUTTING_MASTER") && st === "DELIVERED"}
                         >
                           {STAGE_LABELS[st][lang === "HI" ? "hi" : "en"]}
                         </option>
@@ -369,7 +387,7 @@ export default function OrderDetailPage() {
         </div>
 
         {/* Payment Ledger */}
-        {user?.role !== "TAILOR" && (
+        {user?.role !== "TAILOR" && user?.role !== "CUTTING_MASTER" && (
           <div>
             <Card>
               <CardHeader><CardTitle>Billing & Payment Ledger</CardTitle></CardHeader>

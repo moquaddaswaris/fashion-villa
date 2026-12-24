@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.cache import app_cache
 from app.core.database import get_db
+from app.core.phone import phone_lookup_variants, validate_indian_phone
 from app.core.security import hash_password, require_roles
-from app.models.models import Attendance, User
+from app.models.models import Attendance, ShopSettings, User
 from app.schemas.schemas import StaffCreate
 from app.services.audit import log_audit
+from app.services.shop_settings import invalidate_shop_settings_cache
 
 router = APIRouter(prefix="/api/staff", tags=["Staff"])
 
@@ -43,6 +45,35 @@ def list_tailors(
     return app_cache.set("staff:tailors", payload, ttl_seconds=120.0)
 
 
+@router.get("/cutting-masters")
+def list_cutting_masters(
+    _: User = Depends(require_roles("OWNER", "MANAGER")),
+    db: Session = Depends(get_db),
+):
+    cached = app_cache.get("staff:cutting-masters")
+    if cached is not None:
+        return cached
+
+    masters = (
+        db.query(User)
+        .filter(User.role == "CUTTING_MASTER", User.is_active == True, User.is_archived == False)  # noqa: E712
+        .order_by(User.name.asc())
+        .all()
+    )
+    payload = {
+        "cuttingMasters": [
+            {
+                "id": cm.id,
+                "name": cm.name,
+                "phone": cm.phone,
+                "specialty": cm.specialty,
+            }
+            for cm in masters
+        ]
+    }
+    return app_cache.set("staff:cutting-masters", payload, ttl_seconds=120.0)
+
+
 @router.get("")
 def list_staff(
     _: User = Depends(require_roles("OWNER", "MANAGER")),
@@ -52,7 +83,7 @@ def list_staff(
     staff = (
         db.query(User)
         .options(selectinload(User.assigned_garments), selectinload(User.attendances))
-        .filter(User.is_archived == False, User.role.in_(["OWNER", "MANAGER", "TAILOR"]))  # noqa: E712
+        .filter(User.is_archived == False, User.role.in_(["OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR"]))  # noqa: E712
         .order_by(User.role.asc(), User.name.asc())
         .all()
     )
@@ -94,9 +125,9 @@ def create_staff(
     current_user: User = Depends(require_roles("OWNER")),
     db: Session = Depends(get_db),
 ):
-    phone = payload.phone.strip()
-    if db.query(User).filter(User.phone == phone).first():
-        raise HTTPException(status_code=409, detail="A user with this phone already exists")
+    phone = validate_indian_phone(payload.phone)
+    if db.query(User).filter(User.phone.in_(phone_lookup_variants(phone))).first():
+        raise HTTPException(status_code=409, detail="A user with this mobile number already exists")
 
     user = User(
         name=payload.name.strip(),
@@ -122,8 +153,16 @@ def create_staff(
         entity_id=user.id,
         summary=f"Created staff account for {user.name} ({user.role})",
     )
+    if user.role != "CUTTING_MASTER" or not user.is_active:
+        shop_cfg = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        if shop_cfg and shop_cfg.default_cutting_master_id == user.id:
+            shop_cfg.default_cutting_master_id = None
+            invalidate_shop_settings_cache()
+
     db.commit()
     app_cache.invalidate_prefix("staff:")
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": user.id, "name": user.name, "role": user.role}
 
 
@@ -141,13 +180,21 @@ def update_staff(
     if "name" in body and str(body["name"]).strip():
         user.name = str(body["name"]).strip()
     if "phone" in body and str(body["phone"]).strip():
-        user.phone = str(body["phone"]).strip()
+        new_phone = validate_indian_phone(str(body["phone"]))
+        conflict = (
+            db.query(User)
+            .filter(User.phone.in_(phone_lookup_variants(new_phone)), User.id != user.id)
+            .first()
+        )
+        if conflict:
+            raise HTTPException(status_code=409, detail="Another staff account already uses this mobile number")
+        user.phone = new_phone
     if "email" in body:
         user.email = str(body["email"]).strip().lower() or None
     if "password" in body and len(str(body["password"])) >= 6:
         user.password_hash = hash_password(str(body["password"]))
     if user.role != "OWNER":
-        if body.get("role") in ("MANAGER", "TAILOR"):
+        if body.get("role") in ("MANAGER", "CUTTING_MASTER", "TAILOR"):
             user.role = body["role"]
         if "isActive" in body:
             user.is_active = bool(body["isActive"])
@@ -169,9 +216,17 @@ def update_staff(
         entity_id=user.id,
         summary=f"Updated staff settings for {user.name}",
     )
+    if user.role != "CUTTING_MASTER" or not user.is_active:
+        shop_cfg = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        if shop_cfg and shop_cfg.default_cutting_master_id == user.id:
+            shop_cfg.default_cutting_master_id = None
+            invalidate_shop_settings_cache()
+
     db.commit()
     app_cache.invalidate_prefix(f"user:{staff_id}")
     app_cache.invalidate_prefix("staff:")
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": user.id, "role": user.role, "isActive": user.is_active}
 
 
@@ -205,5 +260,11 @@ def mark_attendance(
                 recorded_by_id=current_user.id,
             )
         )
+    if user.role != "CUTTING_MASTER" or not user.is_active:
+        shop_cfg = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
+        if shop_cfg and shop_cfg.default_cutting_master_id == user.id:
+            shop_cfg.default_cutting_master_id = None
+            invalidate_shop_settings_cache()
+
     db.commit()
     return {"userId": staff_id, "date": date_str, "status": status_val}

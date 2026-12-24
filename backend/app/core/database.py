@@ -8,7 +8,7 @@ connect_args = {"check_same_thread": False, "timeout": 15} if is_sqlite else {}
 
 engine_kwargs = {
     "connect_args": connect_args,
-    "pool_pre_ping": is_sqlite,
+    "pool_pre_ping": not is_sqlite,
 }
 if not is_sqlite:
     engine_kwargs["pool_size"] = 10
@@ -25,6 +25,8 @@ if is_sqlite:
         cursor.execute("PRAGMA journal_mode=WAL;")
         cursor.execute("PRAGMA synchronous=NORMAL;")
         cursor.execute("PRAGMA foreign_keys=ON;")
+        cursor.execute("PRAGMA cache_size=-16000;")
+        cursor.execute("PRAGMA temp_store=MEMORY;")
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

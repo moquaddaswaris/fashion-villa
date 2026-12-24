@@ -62,6 +62,28 @@ def update_settings(
                 val = val.strip()[:280]
             setattr(s, attr, val)
 
+    if "defaultCuttingMasterId" in body:
+        cm_id = str(body["defaultCuttingMasterId"] or "").strip()
+        if cm_id:
+            cm_user = (
+                db.query(User)
+                .filter(
+                    User.id == cm_id,
+                    User.role == "CUTTING_MASTER",
+                    User.is_active == True,  # noqa: E712
+                    User.is_archived == False,  # noqa: E712
+                )
+                .first()
+            )
+            if not cm_user:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Selected Default Cutting Master is not an active Cutting Master",
+                )
+            s.default_cutting_master_id = cm_user.id
+        else:
+            s.default_cutting_master_id = None
+
     log_audit(
         db,
         actor_id=current_user.id,

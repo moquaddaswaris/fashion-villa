@@ -6,7 +6,7 @@ import { Globe, LogOut, ShieldCheck, Store } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
-import { tr } from "@/lib/i18n";
+import { ROLE_LABELS, tr, type Role } from "@/lib/i18n";
 import { formatDate, safeJsonParse } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,15 @@ export default function SettingsPage() {
     queryKey: ["shop-settings"],
     queryFn: () => apiRequest<{ settings: any }>("/api/settings"),
   });
+
+  const { data: cuttingMastersRes } = useQuery({
+    queryKey: ["staff-cutting-masters"],
+    queryFn: () =>
+      apiRequest<{ cuttingMasters: Array<{ id: string; name: string; phone: string; specialty?: string | null }> }>(
+        "/api/staff/cutting-masters"
+      ),
+  });
+  const cuttingMasters = cuttingMastersRes?.cuttingMasters || [];
 
   const { data: sessionsRes } = useQuery({
     queryKey: ["staff-sessions"],
@@ -71,6 +80,7 @@ export default function SettingsPage() {
   const [managerCanDeleteOrders, setManagerCanDeleteOrders] = useState(true);
   const [tailorCanViewCustomerPhone, setTailorCanViewCustomerPhone] = useState(true);
   const [lockCompletedOrderEdits, setLockCompletedOrderEdits] = useState(false);
+  const [defaultCuttingMasterId, setDefaultCuttingMasterId] = useState("");
 
   // Focused Public Website Controls (#2, no WhatsApp)
   const [appointmentsOpen, setAppointmentsOpen] = useState(true);
@@ -100,6 +110,7 @@ export default function SettingsPage() {
     setManagerCanDeleteOrders(s.managerCanDeleteOrders ?? true);
     setTailorCanViewCustomerPhone(s.tailorCanViewCustomerPhone ?? true);
     setLockCompletedOrderEdits(Boolean(s.lockCompletedOrderEdits));
+    setDefaultCuttingMasterId(s.defaultCuttingMasterId || "");
     setAppointmentsOpen(s.appointmentsOpen ?? true);
     setShowCataloguePrices(s.showCataloguePrices ?? true);
     setAnnouncementBanner(s.announcementBanner || "");
@@ -128,6 +139,7 @@ export default function SettingsPage() {
           managerCanDeleteOrders,
           tailorCanViewCustomerPhone,
           lockCompletedOrderEdits,
+          defaultCuttingMasterId: defaultCuttingMasterId || null,
           appointmentsOpen,
           showCataloguePrices,
           announcementBanner: announcementBanner.trim(),
@@ -277,6 +289,30 @@ export default function SettingsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
+                <div className="rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] p-3">
+                  <label className="mb-1 block text-xs font-semibold text-[#111418]">
+                    Default Cutting Master (New Orders)
+                  </label>
+                  <Select
+                    value={defaultCuttingMasterId}
+                    disabled={!isOwner}
+                    onChange={(e) => setDefaultCuttingMasterId(e.target.value)}
+                  >
+                    <option value="">All Active Cutting Masters (Shared Queue)</option>
+                    {cuttingMasters.map((cm) => (
+                      <option key={cm.id} value={cm.id}>
+                        {cm.name}
+                        {cm.specialty ? ` • ${cm.specialty}` : ` • ${cm.phone}`}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="mt-1.5 text-xs text-[#5B626E]">
+                    {cuttingMasters.length === 0
+                      ? "No active Cutting Master accounts found yet. Add one under Staff to pick a default."
+                      : "New orders go automatically to this Cutting Master before moving to the Tailor."}
+                  </p>
+                </div>
+
                 <label className="flex items-start gap-3 rounded-lg border border-[#DCE3EC] p-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -314,8 +350,8 @@ export default function SettingsPage() {
                     className="mt-0.5 h-4 w-4 accent-[#1E3246]"
                   />
                   <div>
-                    <span className="font-medium block">Tailors can see customer phone numbers</span>
-                    <span className="text-xs text-[#5B626E]">Turn off to hide customer mobile numbers from tailor accounts.</span>
+                    <span className="font-medium block">Tailors &amp; Cutting Masters can see customer phone numbers</span>
+                    <span className="text-xs text-[#5B626E]">Turn off to hide customer mobile numbers from tailor and cutting master accounts.</span>
                   </div>
                 </label>
 
@@ -343,6 +379,30 @@ export default function SettingsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
+                <div className="rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] p-3">
+                  <label className="mb-1 block text-xs font-semibold text-[#111418]">
+                    Default Cutting Master (New Orders)
+                  </label>
+                  <Select
+                    value={defaultCuttingMasterId}
+                    disabled={!isOwner}
+                    onChange={(e) => setDefaultCuttingMasterId(e.target.value)}
+                  >
+                    <option value="">All Active Cutting Masters (Shared Queue)</option>
+                    {cuttingMasters.map((cm) => (
+                      <option key={cm.id} value={cm.id}>
+                        {cm.name}
+                        {cm.specialty ? ` • ${cm.specialty}` : ` • ${cm.phone}`}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="mt-1.5 text-xs text-[#5B626E]">
+                    {cuttingMasters.length === 0
+                      ? "No active Cutting Master accounts found yet. Add one under Staff to pick a default."
+                      : "New orders go automatically to this Cutting Master before moving to the Tailor."}
+                  </p>
+                </div>
+
                 <label className="flex items-start gap-3 rounded-lg border border-[#DCE3EC] p-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -417,7 +477,9 @@ export default function SettingsPage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold">{s.name}</span>
-                        <Badge tone="neutral">{s.role}</Badge>
+                        <Badge tone="neutral">
+                          {ROLE_LABELS[s.role as Role]?.[lang === "HI" ? "hi" : "en"] || s.role}
+                        </Badge>
                         <Badge tone={s.activeDevices > 0 ? "info" : "neutral"}>
                           {s.activeDevices} active {s.activeDevices === 1 ? "device" : "devices"}
                         </Badge>

@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Ruler } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { formatDate, formatINR, safeJsonParse } from "@/lib/utils";
@@ -74,7 +74,7 @@ export default function CustomerDetailPage() {
   if (isLoading || !customerRes) {
     return (
       <AppShell>
-        <FashionVillaLoader label="Loading customer profile…" />
+        <WireframePageLoader cards={2} />
       </AppShell>
     );
   }

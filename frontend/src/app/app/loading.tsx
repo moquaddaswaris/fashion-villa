@@ -1,5 +1,10 @@
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { AppShell } from "@/components/app-shell";
+import { WireframePageLoader } from "@/components/brand-elements";
 
-export default function AppLoading() {
-  return <FashionVillaLoader fullScreen label="Loading Atelier Workspace…" />;
+export default function AppSectionLoading() {
+  return (
+    <AppShell>
+      <WireframePageLoader />
+    </AppShell>
+  );
 }

@@ -3,8 +3,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.cache import app_cache
 from app.core.constants import compute_ledger_summary
 from app.core.database import get_db
+from app.core.phone import phone_lookup_variants, validate_indian_phone
 from app.core.security import require_roles
 from app.models.models import Customer, MeasurementProfile, Order, User
 from app.schemas.schemas import CustomerCreate, CustomerUpdate
@@ -114,8 +116,8 @@ def create_customer(
     current_user: User = Depends(require_roles("OWNER", "MANAGER")),
     db: Session = Depends(get_db),
 ):
-    phone = payload.phone.strip()
-    if db.query(Customer).filter(Customer.phone == phone).first():
+    phone = validate_indian_phone(payload.phone)
+    if db.query(Customer).filter(Customer.phone.in_(phone_lookup_variants(phone))).first():
         raise HTTPException(status_code=409, detail=f"Customer already registered with phone {phone}")
 
     customer = Customer(
@@ -142,6 +144,7 @@ def create_customer(
     )
     db.commit()
     db.refresh(customer)
+    app_cache.invalidate_prefix("dashboard:")
     return {"customer": _serialize_customer(customer)}
 
 

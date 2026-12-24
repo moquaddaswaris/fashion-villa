@@ -483,7 +483,7 @@ export default function PublicHomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left Copy */}
-              <div className="lg:col-span-5 space-y-4">
+              <div className="lg:col-span-7 space-y-4">
                 <h1
                   className="font-hero-title font-semibold tracking-tight text-[#111418] leading-[1.08]"
                   style={{ fontSize: "clamp(2.15rem, 1.35rem + 2.4vw, 3.35rem)" }}
@@ -548,16 +548,16 @@ export default function PublicHomePage() {
               </div>
 
               {/* Right Hero Editorial Showcase */}
-              <div className="lg:col-span-7">
-                <div className="overflow-hidden rounded-2xl bg-white border border-[#E5E7EB] shadow-md">
+              <div className="lg:col-span-5">
+                <div className="mx-auto max-w-[430px] lg:ml-auto overflow-hidden rounded-2xl bg-[#EAECEF] border border-[#E5E7EB] shadow-md">
                   <img
-                    src="/atelier/hero-abstract.webp"
-                    alt="Poised Indian gentleman in a champagne-stone tailored jacket against a sculpted travertine studio wall"
-                    width={1200}
-                    height={900}
+                    src="/atelier/hero-editorial.webp"
+                    alt="Tailored navy textured blazer over cream knitwear in Fashion Villa studio portrait"
+                    width={855}
+                    height={1280}
                     fetchPriority="high"
                     loading="eager"
-                    className="w-full aspect-[4/3] max-h-[500px] object-cover object-top"
+                    className="w-full aspect-[3/4] max-h-[460px] sm:max-h-[520px] object-cover object-[50%_8%]"
                   />
                 </div>
               </div>
@@ -643,7 +643,7 @@ export default function PublicHomePage() {
                         {item.description}
                       </p>
                       {item.fabricSuggestion && (
-                        <p className="truncate text-[11px] text-[#4B5563] font-medium pt-0.5">
+                        <p className="break-words whitespace-normal text-[11px] text-[#4B5563] font-medium leading-snug pt-0.5">
                           Cloth: {item.fabricSuggestion}
                         </p>
                       )}

@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.cache import app_cache
 from app.core.constants import compute_ledger_summary
 from app.core.database import get_db
 from app.core.security import require_roles
@@ -31,10 +32,20 @@ def get_reports_overview(
     _ensure_reports_access(current_user, db)
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+    cache_key = f"reports:overview:{today_start.strftime('%Y-%m-%d')}"
+    cached = app_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     week_start = today_start - timedelta(days=7)
     month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
 
-    orders = db.query(Order).filter(Order.is_archived == False, Order.status != "CANCELLED").all()  # noqa: E712
+    orders = (
+        db.query(Order)
+        .options(joinedload(Order.customer), selectinload(Order.payments))
+        .filter(Order.is_archived == False, Order.status != "CANCELLED")  # noqa: E712
+        .all()
+    )
     garments = (
         db.query(OrderGarment)
         .join(Order)
@@ -103,26 +114,30 @@ def get_reports_overview(
             }
         )
 
-    return {
-        "revenue": {"daily": daily_rev, "weekly": weekly_rev, "monthly": monthly_rev, "total": total_rev},
-        "expenses": {"monthly": monthly_exp, "total": total_exp},
-        "profitEstimate": {
-            "monthly": round(monthly_rev - monthly_exp, 2),
-            "total": round(total_rev - total_exp, 2),
+    return app_cache.set(
+        cache_key,
+        {
+            "revenue": {"daily": daily_rev, "weekly": weekly_rev, "monthly": monthly_rev, "total": total_rev},
+            "expenses": {"monthly": monthly_exp, "total": total_exp},
+            "profitEstimate": {
+                "monthly": round(monthly_rev - monthly_exp, 2),
+                "total": round(total_rev - total_exp, 2),
+            },
+            "ordersSummary": {
+                "total": len(orders),
+                "pending": len([o for o in orders if o.status in ("OPEN", "IN_PROGRESS")]),
+                "ready": len([o for o in orders if o.status == "READY"]),
+                "delivered": len([o for o in orders if o.status == "DELIVERED"]),
+                "delayedGarments": len(
+                    [g for g in garments if g.stage != "DELIVERED" and _as_utc(g.due_date) < today_start]
+                ),
+            },
+            "pendingBalances": pending_balances,
+            "popularGarments": sorted(pop_map.values(), key=lambda x: x["count"], reverse=True),
+            "tailorPerformance": tailor_perf,
         },
-        "ordersSummary": {
-            "total": len(orders),
-            "pending": len([o for o in orders if o.status in ("OPEN", "IN_PROGRESS")]),
-            "ready": len([o for o in orders if o.status == "READY"]),
-            "delivered": len([o for o in orders if o.status == "DELIVERED"]),
-            "delayedGarments": len(
-                [g for g in garments if g.stage != "DELIVERED" and _as_utc(g.due_date) < today_start]
-            ),
-        },
-        "pendingBalances": pending_balances,
-        "popularGarments": sorted(pop_map.values(), key=lambda x: x["count"], reverse=True),
-        "tailorPerformance": tailor_perf,
-    }
+        ttl_seconds=30.0,
+    )
 
 
 @router.get("/export/orders.xlsx")
@@ -131,7 +146,17 @@ def export_orders_xlsx(
     db: Session = Depends(get_db),
 ):
     _ensure_reports_access(current_user, db)
-    orders = db.query(Order).filter(Order.is_archived == False).order_by(Order.created_at.desc()).all()  # noqa: E712
+    orders = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.payments),
+            selectinload(Order.garments),
+        )
+        .filter(Order.is_archived == False)  # noqa: E712
+        .order_by(Order.created_at.desc())
+        .all()
+    )
     xlsx_bytes = generate_orders_xlsx(orders)
     return Response(
         content=xlsx_bytes,
@@ -146,7 +171,17 @@ def export_orders_csv(
     db: Session = Depends(get_db),
 ):
     _ensure_reports_access(current_user, db)
-    orders = db.query(Order).filter(Order.is_archived == False).order_by(Order.created_at.desc()).all()  # noqa: E712
+    orders = (
+        db.query(Order)
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.payments),
+            selectinload(Order.garments),
+        )
+        .filter(Order.is_archived == False)  # noqa: E712
+        .order_by(Order.created_at.desc())
+        .all()
+    )
     csv_text = generate_orders_csv(orders)
     return Response(
         content=csv_text,

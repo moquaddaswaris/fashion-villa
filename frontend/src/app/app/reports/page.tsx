@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -56,7 +56,7 @@ export default function ReportsPage() {
   if (isLoading || !data) {
     return (
       <AppShell>
-        <FashionVillaLoader label="Loading reports…" />
+        <WireframePageLoader cards={2} />
       </AppShell>
     );
   }

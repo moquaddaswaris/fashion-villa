@@ -1,6 +1,6 @@
 import re
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.cache import app_cache
 from app.core.constants import MEASUREMENT_TEMPLATES, STAGE_META, compute_ledger_summary
@@ -77,6 +77,7 @@ def create_public_appointment(
     db.add(appt)
     db.commit()
     db.refresh(appt)
+    app_cache.invalidate_prefix("dashboard:")
 
     if appt.email:
         background_tasks.add_task(
@@ -111,6 +112,7 @@ def create_public_enquiry(
     db.add(enq)
     db.commit()
     db.refresh(enq)
+    app_cache.invalidate_prefix("dashboard:")
 
     if enq.email:
         background_tasks.add_task(
@@ -133,7 +135,11 @@ def track_order(
     normalized = order_number.strip().upper()
     order = (
         db.query(Order)
-        .options(selectinload(Order.garments), selectinload(Order.payments))
+        .options(
+            joinedload(Order.customer),
+            selectinload(Order.garments),
+            selectinload(Order.payments),
+        )
         .filter(Order.order_number == normalized, Order.is_archived == False)  # noqa: E712
         .first()
     )

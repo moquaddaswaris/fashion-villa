@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.cache import app_cache
 from app.core.constants import compute_ledger_summary
 from app.core.database import get_db
 from app.core.security import require_roles
@@ -26,7 +27,10 @@ def list_payments(
 
     entries = (
         db.query(PaymentLedger)
-        .options(joinedload(PaymentLedger.order).joinedload(Order.customer))
+        .options(
+            joinedload(PaymentLedger.order).joinedload(Order.customer),
+            joinedload(PaymentLedger.recorded_by),
+        )
         .filter(PaymentLedger.created_at >= since)
         .order_by(PaymentLedger.created_at.desc())
         .all()
@@ -128,6 +132,8 @@ def record_payment(
         summary=f"{payload.entryType} of INR {entry.amount} via {entry.method} for {order.order_number} ({entry.receipt_number})",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
 
     if order.customer.email:
         background_tasks.add_task(

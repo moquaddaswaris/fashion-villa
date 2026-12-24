@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, BookOpen, Pencil, Plus, Star } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { FashionVillaLoader } from "@/components/brand-elements";
+import { WireframePageLoader } from "@/components/brand-elements";
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -134,7 +134,7 @@ export default function CatalogueManagerPage() {
         </div>
 
         {isLoading ? (
-          <FashionVillaLoader label="Loading catalogue…" />
+          <WireframePageLoader cards={3} compact />
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {(data?.items || []).map((item) => (

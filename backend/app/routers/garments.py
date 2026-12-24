@@ -1,8 +1,10 @@
 from datetime import datetime, timezone
 import json
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.cache import app_cache
 from app.core.constants import get_stage_index
 from app.core.database import get_db
 from app.core.security import require_roles
@@ -24,7 +26,7 @@ def list_garments(
     stage: str = Query(default=""),
     tailorId: str = Query(default=""),
     delayed: bool = Query(default=False),
-    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
     query = (
@@ -41,7 +43,16 @@ def list_garments(
         )
     )
     if current_user.role == "TAILOR":
-        query = query.filter(OrderGarment.assigned_tailor_id == current_user.id)
+        query = query.filter(
+            OrderGarment.assigned_tailor_id == current_user.id,
+            OrderGarment.stage.in_(["STITCHING", "READY", "DELIVERED"]),
+        )
+    elif current_user.role == "CUTTING_MASTER":
+        query = query.filter(
+            OrderGarment.stage.in_(["ORDER_RECEIVED", "CUTTING"]),
+            (OrderGarment.assigned_cutting_master_id == current_user.id)
+            | OrderGarment.assigned_cutting_master_id.is_(None),
+        )
     elif tailorId.strip():
         query = query.filter(OrderGarment.assigned_tailor_id == tailorId.strip())
 
@@ -50,7 +61,10 @@ def list_garments(
 
     garments = query.order_by(OrderGarment.due_date.asc()).all()
     shop = get_shop_settings_cached(db)
-    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
+    show_phone = (
+        current_user.role not in ("TAILOR", "CUTTING_MASTER")
+        or bool(shop.get("tailorCanViewCustomerPhone", True))
+    )
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
 
@@ -93,7 +107,7 @@ def update_garment_stage(
     garment_id: str,
     payload: StageUpdateInput,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
     garment = (
@@ -104,10 +118,30 @@ def update_garment_stage(
     if not garment:
         raise HTTPException(status_code=404, detail="Garment not found")
 
-    if current_user.role == "TAILOR" and garment.assigned_tailor_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Tailors can only update garments assigned to them")
+    if current_user.role == "TAILOR":
+        if garment.assigned_tailor_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Tailors can only update garments assigned to them")
+        if garment.stage in ("ORDER_RECEIVED", "CUTTING"):
+            raise HTTPException(
+                status_code=403,
+                detail="Cutting Master must complete cutting before Tailor can work on this garment",
+            )
+        if payload.toStage in ("ORDER_RECEIVED", "CUTTING"):
+            raise HTTPException(status_code=403, detail="Only Cutting Master or Manager can move a garment to Cutting")
 
-    if current_user.role == "TAILOR" and payload.toStage == "DELIVERED":
+    if current_user.role == "CUTTING_MASTER":
+        if garment.assigned_cutting_master_id and garment.assigned_cutting_master_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="This garment is assigned to another Cutting Master",
+            )
+        if (
+            garment.stage not in ("ORDER_RECEIVED", "CUTTING", "STITCHING")
+            and garment.assigned_tailor_id != current_user.id
+        ):
+            raise HTTPException(status_code=403, detail="Cutting Master handles garments in Order Received or Cutting")
+
+    if current_user.role in ("TAILOR", "CUTTING_MASTER") and payload.toStage == "DELIVERED":
         raise HTTPException(status_code=403, detail="Only Manager or Owner can mark a garment Delivered")
 
     from_idx = get_stage_index(garment.stage)
@@ -166,6 +200,8 @@ def update_garment_stage(
         after={"stage": payload.toStage, "isRework": is_rework, "reworkReason": payload.reworkReason},
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
 
     if payload.toStage == "READY" and garment.order.customer.email:
         background_tasks.add_task(
@@ -231,6 +267,8 @@ def update_garment_details(
         summary=f"Owner updated garment {garment.garment_code} ({garment.title})",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": garment.id, "title": garment.title, "stitchingCharge": garment.stitching_charge}
 
 
@@ -255,4 +293,6 @@ def assign_tailor(
         summary=f"Updated tailor assignment for {garment.garment_code}",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": garment.id, "assignedTailorId": garment.assigned_tailor_id}

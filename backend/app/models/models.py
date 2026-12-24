@@ -43,6 +43,7 @@ class ShopSettings(Base):
     manager_can_delete_orders: Mapped[bool] = mapped_column(Boolean, default=True)
     tailor_can_view_customer_phone: Mapped[bool] = mapped_column(Boolean, default=True)
     lock_completed_order_edits: Mapped[bool] = mapped_column(Boolean, default=False)
+    default_cutting_master_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -169,6 +170,7 @@ class OrderGarment(Base):
     __table_args__ = (
         Index("ix_garments_order_active_stage", "order_id", "is_archived", "stage"),
         Index("ix_garments_tailor_active_due", "assigned_tailor_id", "is_archived", "due_date"),
+        Index("ix_garments_active_stage_due", "is_archived", "stage", "due_date"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -176,6 +178,7 @@ class OrderGarment(Base):
     garment_code: Mapped[str] = mapped_column(String(40), unique=True)
     garment_type: Mapped[str] = mapped_column(String(30))
     title: Mapped[str] = mapped_column(String(160))
+    assigned_cutting_master_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     assigned_tailor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     source_profile_id: Mapped[str | None] = mapped_column(
         ForeignKey("measurement_profiles.id"), nullable=True
@@ -194,6 +197,9 @@ class OrderGarment(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     order: Mapped["Order"] = relationship(back_populates="garments")
+    assigned_cutting_master: Mapped["User | None"] = relationship(
+        foreign_keys=[assigned_cutting_master_id]
+    )
     assigned_tailor: Mapped["User | None"] = relationship(
         back_populates="assigned_garments", foreign_keys=[assigned_tailor_id]
     )
@@ -284,6 +290,7 @@ class Attendance(Base):
 
 class Expense(Base):
     __tablename__ = "expenses"
+    __table_args__ = (Index("ix_expenses_active_date", "is_archived", "expense_date"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     category: Mapped[str] = mapped_column(String(40))
@@ -301,6 +308,7 @@ class Expense(Base):
 
 class Appointment(Base):
     __tablename__ = "appointments"
+    __table_args__ = (Index("ix_appointments_status_created", "status", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     customer_name: Mapped[str] = mapped_column(String(120))
@@ -322,6 +330,7 @@ class Appointment(Base):
 
 class Enquiry(Base):
     __tablename__ = "enquiries"
+    __table_args__ = (Index("ix_enquiries_status_created", "status", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(120))

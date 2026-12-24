@@ -130,7 +130,7 @@ def get_current_user(
         is_active=user.is_active,
         is_archived=user.is_archived,
     )
-    app_cache.set(cache_key, snapshot, ttl_seconds=20.0)
+    app_cache.set(cache_key, snapshot, ttl_seconds=60.0)
     return snapshot
 
 

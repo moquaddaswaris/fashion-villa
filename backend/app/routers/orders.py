@@ -1,13 +1,15 @@
 import base64
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.cache import app_cache
 from app.core.config import settings
 from app.core.constants import compute_ledger_summary, get_template
 from app.core.database import get_db
+from app.core.phone import phone_lookup_variants, validate_indian_phone
 from app.core.security import require_roles
 from app.models.models import (
     Customer,
@@ -43,12 +45,15 @@ def _parse_dt(val: str) -> datetime:
 def list_orders(
     q: str = Query(default=""),
     status: str = Query(default=""),
+    stage: str = Query(default=""),
+    due: str = Query(default=""),
+    unassigned: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=20, ge=1, le=100),
-    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
-    if current_user.role == "TAILOR":
+    if current_user.role in ("TAILOR", "CUTTING_MASTER"):
         orders = (
             db.query(Order)
             .join(OrderGarment)
@@ -58,8 +63,19 @@ def list_orders(
             )
             .filter(
                 Order.is_archived == False,  # noqa: E712
-                OrderGarment.assigned_tailor_id == current_user.id,
                 OrderGarment.is_archived == False,  # noqa: E712
+                (
+                    (OrderGarment.assigned_tailor_id == current_user.id)
+                    & OrderGarment.stage.in_(["STITCHING", "READY", "DELIVERED"])
+                )
+                if current_user.role == "TAILOR"
+                else (
+                    OrderGarment.stage.in_(["ORDER_RECEIVED", "CUTTING"])
+                    & (
+                        (OrderGarment.assigned_cutting_master_id == current_user.id)
+                        | OrderGarment.assigned_cutting_master_id.is_(None)
+                    )
+                ),
             )
             .distinct()
             .order_by(Order.due_date.asc())
@@ -83,7 +99,19 @@ def list_orders(
                             "dueDate": g.due_date.isoformat(),
                         }
                         for g in o.garments
-                        if g.assigned_tailor_id == current_user.id and not g.is_archived
+                        if not g.is_archived
+                        and (
+                            (
+                                current_user.role == "TAILOR"
+                                and g.assigned_tailor_id == current_user.id
+                                and g.stage in ("STITCHING", "READY", "DELIVERED")
+                            )
+                            or (
+                                current_user.role == "CUTTING_MASTER"
+                                and g.stage in ("ORDER_RECEIVED", "CUTTING")
+                                and (g.assigned_cutting_master_id in (current_user.id, None))
+                            )
+                        )
                     ],
                 }
                 for o in orders
@@ -94,9 +122,46 @@ def list_orders(
             "totalPages": 1,
         }
 
+    now = datetime.now(timezone.utc)
+    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+    tomorrow_start = today_start + timedelta(days=1)
+
     filters = [Order.is_archived == False]  # noqa: E712
     if status.strip():
         filters.append(Order.status == status.strip())
+    if stage.strip():
+        filters.append(
+            Order.garments.any(
+                (OrderGarment.is_archived == False) & (OrderGarment.stage == stage.strip())  # noqa: E712
+            )
+        )
+    due_mode = due.strip().upper()
+    if due_mode == "DELAYED":
+        filters.append(Order.status != "CANCELLED")
+        filters.append(
+            Order.garments.any(
+                (OrderGarment.is_archived == False)  # noqa: E712
+                & (OrderGarment.stage != "DELIVERED")
+                & (OrderGarment.due_date < today_start)
+            )
+        )
+    elif due_mode == "TODAY":
+        filters.append(Order.status != "CANCELLED")
+        filters.append(
+            Order.garments.any(
+                (OrderGarment.is_archived == False)  # noqa: E712
+                & (OrderGarment.stage.notin_(["READY", "DELIVERED"]))
+                & (OrderGarment.due_date >= today_start)
+                & (OrderGarment.due_date < tomorrow_start)
+            )
+        )
+    if unassigned:
+        filters.append(Order.status != "CANCELLED")
+        filters.append(
+            Order.garments.any(
+                (OrderGarment.is_archived == False) & (OrderGarment.assigned_tailor_id.is_(None))  # noqa: E712
+            )
+        )
     term = q.strip()
     if term:
         filters.append(
@@ -142,7 +207,10 @@ def list_orders(
         .all()
     )
     shop = get_shop_settings_cached(db)
-    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
+    show_phone = (
+        current_user.role not in ("TAILOR", "CUTTING_MASTER")
+        or bool(shop.get("tailorCanViewCustomerPhone", True))
+    )
     return {
         "orders": [
             {
@@ -170,6 +238,9 @@ def list_orders(
                         "title": g.title,
                         "stage": g.stage,
                         "dueDate": g.due_date.isoformat(),
+                        "isDelayed": g.stage != "DELIVERED"
+                        and (g.due_date.replace(tzinfo=timezone.utc) if g.due_date.tzinfo is None else g.due_date)
+                        < today_start,
                         "assignedTailor": {"id": g.assigned_tailor.id, "name": g.assigned_tailor.name}
                         if g.assigned_tailor
                         else None,
@@ -210,14 +281,14 @@ def create_order(
         if payload.customerAddress and payload.customerAddress.strip() and not customer.address:
             customer.address = payload.customerAddress.strip()
     else:
-        phone = (payload.customerPhone or "").strip()
         name = (payload.customerName or "").strip()
-        if len(phone) < 8 or len(name) < 2:
+        if len(name) < 2:
             raise HTTPException(
                 status_code=400,
-                detail="Please enter customer name and valid phone number",
+                detail="Please enter customer name (at least 2 characters)",
             )
-        customer = db.query(Customer).filter(Customer.phone == phone).first()
+        phone = validate_indian_phone(payload.customerPhone or "")
+        customer = db.query(Customer).filter(Customer.phone.in_(phone_lookup_variants(phone))).first()
         if customer:
             if customer.is_archived:
                 customer.is_archived = False
@@ -335,6 +406,7 @@ def create_order(
             garment_code=f"{order_number}-G{idx + 1}",
             garment_type=g.garmentType,
             title=g.title.strip(),
+            assigned_cutting_master_id=(shop.default_cutting_master_id if shop else None) or None,
             assigned_tailor_id=g.assignedTailorId or None,
             source_profile_id=source_profile_id,
             measurement_snapshot_json=json.dumps(snapshot),
@@ -399,6 +471,8 @@ def create_order(
         after={"orderNumber": order_number, "totalAmount": total_amount},
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
 
     if customer.email:
         background_tasks.add_task(
@@ -415,7 +489,7 @@ def create_order(
 @router.get("/{order_id}")
 def get_order_detail(
     order_id: str,
-    current_user: User = Depends(require_roles("OWNER", "MANAGER", "TAILOR")),
+    current_user: User = Depends(require_roles("OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR")),
     db: Session = Depends(get_db),
 ):
     order = (
@@ -435,18 +509,29 @@ def get_order_detail(
     garments = [
         g
         for g in order.garments
-        if not g.is_archived and (current_user.role != "TAILOR" or g.assigned_tailor_id == current_user.id)
+        if not g.is_archived
+        and (
+            current_user.role not in ("TAILOR", "CUTTING_MASTER")
+            or (current_user.role == "TAILOR" and g.assigned_tailor_id == current_user.id)
+            or (
+                current_user.role == "CUTTING_MASTER"
+                and g.stage in ("ORDER_RECEIVED", "CUTTING")
+                and g.assigned_cutting_master_id in (current_user.id, None)
+            )
+        )
     ]
-    if current_user.role == "TAILOR" and not garments:
+    if current_user.role in ("TAILOR", "CUTTING_MASTER") and not garments:
         raise HTTPException(status_code=403, detail="You are not assigned to any garments in this order")
 
-    shop = db.query(ShopSettings).filter(ShopSettings.id == "default").first()
     track_url = f"{settings.frontend_url}/track/{order.order_number}"
     qr_bytes = generate_order_qr_png_bytes(track_url)
     qr_data_url = "data:image/png;base64," + base64.b64encode(qr_bytes).decode("ascii")
 
-    shop = get_shop_settings_cached(db)
-    show_phone = current_user.role != "TAILOR" or bool(shop.get("tailorCanViewCustomerPhone", True))
+    shop_cfg = get_shop_settings_cached(db)
+    show_phone = (
+        current_user.role not in ("TAILOR", "CUTTING_MASTER")
+        or bool(shop_cfg.get("tailorCanViewCustomerPhone", True))
+    )
     return {
         "order": {
             "id": order.id,
@@ -520,7 +605,7 @@ def get_order_detail(
                 if not f.is_archived
             ],
             "payments": []
-            if current_user.role == "TAILOR"
+            if current_user.role in ("TAILOR", "CUTTING_MASTER")
             else [
                 {
                     "id": p.id,
@@ -536,24 +621,22 @@ def get_order_detail(
                 for p in sorted(order.payments, key=lambda x: x.created_at, reverse=True)
             ],
             "ledger": None
-            if current_user.role == "TAILOR"
+            if current_user.role in ("TAILOR", "CUTTING_MASTER")
             else compute_ledger_summary(order.total_amount, order.payments),
         },
         "qrDataUrl": qr_data_url,
         "trackUrl": track_url,
         "shop": {
-            "shopName": shop.shop_name,
-            "brandName": shop.brand_name,
-            "tagline": shop.tagline,
-            "phone": shop.phone,
-            "address": shop.address,
-            "gstEnabled": shop.gst_enabled,
-            "gstin": shop.gstin,
-            "cgstRate": shop.cgst_rate,
-            "sgstRate": shop.sgst_rate,
-        }
-        if shop
-        else None,
+            "shopName": shop_cfg["shopName"],
+            "brandName": shop_cfg["brandName"],
+            "tagline": shop_cfg["tagline"],
+            "phone": shop_cfg["phone"],
+            "address": shop_cfg["address"],
+            "gstEnabled": shop_cfg["gstEnabled"],
+            "gstin": shop_cfg["gstin"],
+            "cgstRate": shop_cfg["cgstRate"],
+            "sgstRate": shop_cfg["sgstRate"],
+        },
     }
 
 
@@ -673,6 +756,8 @@ def update_order(
         },
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": order.id, "orderNumber": order.order_number, "totalAmount": order.total_amount}
 
 
@@ -706,4 +791,6 @@ def archive_order(
         summary=f"Archived order {order.order_number}",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"message": f"Order {order.order_number} archived"}

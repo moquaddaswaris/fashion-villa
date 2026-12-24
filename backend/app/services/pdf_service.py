@@ -1,4 +1,5 @@
 import io
+from functools import lru_cache
 from pathlib import Path
 import qrcode
 from reportlab.lib import colors
@@ -8,6 +9,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 
+@lru_cache(maxsize=512)
 def generate_order_qr_png_bytes(track_url: str) -> bytes:
     img = qrcode.make(track_url, box_size=6, border=2)
     buf = io.BytesIO()

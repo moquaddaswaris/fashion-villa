@@ -25,8 +25,7 @@ import {
 import { useAuth } from "@/components/providers";
 import { apiRequest } from "@/lib/api";
 import { FashionVillaEmblem, FashionVillaLoader } from "@/components/brand-elements";
-import { tr, type DictKey, type Role } from "@/lib/i18n";
-import { Badge } from "@/components/ui/badge";
+import { ROLE_LABELS, tr, type DictKey, type Role } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -39,10 +38,10 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/app", key: "dashboard", icon: LayoutDashboard, roles: ["OWNER", "MANAGER", "TAILOR"] },
+  { href: "/app", key: "dashboard", icon: LayoutDashboard, roles: ["OWNER", "MANAGER", "CUTTING_MASTER", "TAILOR"] },
   { href: "/app/orders/new", key: "newOrder", icon: PlusCircle, roles: ["OWNER", "MANAGER"] },
   { href: "/app/orders", key: "orders", icon: ClipboardList, roles: ["OWNER", "MANAGER"] },
-  { href: "/app/production", key: "production", icon: Scissors, roles: ["OWNER", "MANAGER", "TAILOR"] },
+  { href: "/app/production", key: "production", icon: Scissors, roles: ["CUTTING_MASTER", "TAILOR"] },
   { href: "/app/billing", key: "billing", icon: IndianRupee, roles: ["OWNER", "MANAGER"] },
   { href: "/app/customers", key: "customers", icon: Users, roles: ["OWNER", "MANAGER"] },
   { href: "/app/appointments", key: "appointments", icon: Calendar, roles: ["OWNER", "MANAGER"] },
@@ -57,11 +56,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [pwdOpen, setPwdOpen] = useState(false);
   const [currPwd, setCurrPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
   const [confirmPwd, setConfirmPwd] = useState("");
   const [pwdBusy, setPwdBusy] = useState(false);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!pendingHref) return;
+    const t = window.setTimeout(() => setPendingHref(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [pendingHref]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -84,7 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const dailyNav = visibleNav.filter((item) => dailyKeys.includes(item.key));
   const manageNav = visibleNav.filter((item) => !dailyKeys.includes(item.key));
 
-  const isNavActive = (href: string) => {
+  const isRouteActive = (href: string) => {
     if (href === "/app") return pathname === "/app";
     if (href === "/app/orders") {
       return pathname === "/app/orders" || (pathname.startsWith("/app/orders/") && pathname !== "/app/orders/new");
@@ -92,62 +111,106 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const isNavActive = (href: string) => {
+    if (pendingHref) return pendingHref === href;
+    return isRouteActive(href);
+  };
+
+  const handleNavClick = (href: string) => {
+    if (!isRouteActive(href)) {
+      setPendingHref(href);
+    }
+    setMobileOpen(false);
+  };
+
   const renderNavLink = (item: NavItem) => {
     const Icon = item.icon;
     const active = isNavActive(item.href);
+    const isPending = pendingHref === item.href && !isRouteActive(item.href);
     return (
       <Link
         key={item.href}
         href={item.href}
-        onClick={() => setMobileOpen(false)}
-        className={`flex min-h-[36px] items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-all ${
+        onClick={() => handleNavClick(item.href)}
+        className={`relative overflow-hidden flex min-h-[38px] items-center gap-3 rounded-xl border px-3 py-2 text-sm font-medium transition-all active:scale-[0.98] ${
           active
-            ? "bg-[#1E3246] text-white border border-dashed border-[#F2CC38]/60 shadow-md shadow-black/30"
-            : "text-[#C5CDD8] hover:bg-white/10 hover:text-white"
+            ? "border-[#C8A24A]/45 bg-[#1C2733] text-white shadow-sm shadow-black/25"
+            : "border-transparent text-[#B8C2CE] hover:bg-white/[0.06] hover:text-white"
         }`}
       >
-        <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#F2CC38]" : ""}`} />
+        <Icon
+          className={`h-4 w-4 shrink-0 transition-colors ${
+            active ? "text-[#E6C56E]" : "text-[#8C98A8]"
+          }`}
+        />
         <span className="truncate">{tr(item.key, lang)}</span>
-        {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#A12335]" />}
+        {active && (
+          <span
+            aria-hidden="true"
+            className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${
+              isPending ? "bg-[#E6C56E] animate-pulse" : "bg-[#E6C56E]/90"
+            }`}
+          />
+        )}
+        {isPending && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-2.5 bottom-0 h-[2px] overflow-hidden rounded-full bg-white/10"
+          >
+            <span className="fv-nav-shimmer block h-full w-1/2 rounded-full" />
+          </span>
+        )}
       </Link>
     );
   };
 
   const sidebarContent = (
-    <div className="flex h-full max-h-dvh w-full flex-col overflow-hidden bg-[#111418] text-[#F4F6F9] shadow-2xl shadow-[#111418]/40">
-      <div className="flex shrink-0 items-center justify-between border-b border-dashed border-white/15 px-4 py-3">
-        <Link href="/app" onClick={() => setMobileOpen(false)} className="flex min-w-0 items-center gap-2.5 group">
+    <div
+      data-no-btn-loading="true"
+      className="flex h-full max-h-dvh w-full flex-col overflow-hidden bg-[#111418] text-[#F4F6F9] border-r border-white/10 shadow-2xl shadow-[#111418]/40"
+    >
+      {/* Brand Header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3.5">
+        <Link
+          href="/app"
+          onClick={() => handleNavClick("/app")}
+          className="flex min-w-0 items-center gap-3 group"
+        >
           <FashionVillaEmblem light className="h-8 w-auto transition-transform group-hover:scale-105" />
           <div className="min-w-0 leading-tight">
-            <span className="block truncate text-xs font-semibold tracking-[0.2em] text-white uppercase">
+            <span className="font-display block truncate text-sm font-semibold tracking-[0.14em] text-white uppercase">
               {tr("shop", lang)}
             </span>
-            <span className="font-mono-tech block truncate text-[8.5px] tracking-[0.08em] text-[#9EB2C7] uppercase">
-              We Make According To Your Choice
+            <span className="block truncate text-[11px] font-medium tracking-wide text-[#9AA6B5]">
+              {lang === "HI" ? "डिज़ाइनर स्टूडियो" : "Designer Studio"}
             </span>
           </div>
         </Link>
         <button
           type="button"
-          className="lg:hidden rounded-lg p-2 text-white/75 hover:bg-white/10"
+          className="lg:hidden rounded-xl border border-white/10 p-2 text-white/75 hover:bg-white/10 hover:text-white"
           onClick={() => setMobileOpen(false)}
           aria-label="Close navigation"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
       </div>
 
-      <nav className="sidebar-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2.5 px-2.5 py-2" aria-label="Primary staff navigation">
-        <div className="space-y-0.5">
-          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C96A5]">
+      {/* Navigation Sections */}
+      <nav
+        className="sidebar-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 px-3 py-3.5"
+        aria-label="Primary staff navigation"
+      >
+        <div className="space-y-1">
+          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7D8998]">
             {lang === "HI" ? "दैनिक काम" : "Daily Work"}
           </p>
           {dailyNav.map(renderNavLink)}
         </div>
 
         {manageNav.length > 0 && (
-          <div className="space-y-0.5 border-t border-dashed border-white/10 pt-2.5">
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C96A5]">
+          <div className="space-y-1 border-t border-white/10 pt-3.5">
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7D8998]">
               {lang === "HI" ? "दुकान प्रबंधन" : "Shop & Setup"}
             </p>
             {manageNav.map(renderNavLink)}
@@ -155,14 +218,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </nav>
 
-      <div className="shrink-0 space-y-2.5 border-t border-dashed border-white/15 bg-[#0D1014] p-3">
-        <div className="rounded-xl border border-dashed border-white/15 bg-white/5 px-3 py-2">
+      {/* Account & Quick Utility Footer */}
+      <div className="shrink-0 space-y-2.5 border-t border-white/10 bg-[#0D1014] p-3">
+        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-xs font-semibold text-white">{user.name}</p>
-            <Badge tone="accent">{user.role}</Badge>
+            <span className="shrink-0 rounded-md border border-[#C8A24A]/35 bg-[#C8A24A]/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-[#E6C56E] uppercase">
+              {ROLE_LABELS[user.role]?.[lang === "HI" ? "hi" : "en"] || user.role}
+            </span>
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <p className="truncate text-[11px] text-[#9AA4B2]">
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <p className="truncate text-[11px] text-[#94A0AF]">
               {user.specialty || user.phone}
             </p>
             <button
@@ -171,28 +237,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setMobileOpen(false);
                 setPwdOpen(true);
               }}
-              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#F2CC38] hover:underline cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#E6C56E] hover:bg-white/10 cursor-pointer"
             >
               <KeyRound className="h-3 w-3" /> Password
             </button>
           </div>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5">
           <button
             type="button"
             onClick={() => setLang(lang === "EN" ? "HI" : "EN")}
-            className="flex flex-1 min-h-[36px] items-center justify-center gap-1.5 rounded-full border border-dashed border-white/25 px-2.5 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
+            className="col-span-2 flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.03] px-2.5 text-xs font-medium text-[#E5E9F0] hover:bg-white/10 hover:text-white cursor-pointer"
           >
-            <Languages className="h-3.5 w-3.5 text-[#F2CC38]" />
+            <Languages className="h-3.5 w-3.5 text-[#E6C56E]" />
             {lang === "EN" ? "हिंदी" : "English"}
           </button>
           <Link
             href="/"
-            className="flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-dashed border-white/25 px-3 text-xs font-medium text-white hover:bg-white/10"
+            onClick={() => setMobileOpen(false)}
+            className="flex h-9 items-center justify-center rounded-xl border border-white/12 bg-white/[0.03] text-[#C5CDD8] hover:bg-white/10 hover:text-white"
             title={tr("publicSite", lang)}
+            aria-label={tr("publicSite", lang)}
           >
-            <Globe className="h-3.5 w-3.5 text-[#9EB2C7]" />
+            <Globe className="h-4 w-4" />
           </Link>
           <button
             type="button"
@@ -200,10 +268,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               await logout();
               router.push("/login");
             }}
-            className="flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-dashed border-[#A12335]/60 px-3 text-xs font-medium text-[#F5B7C0] hover:bg-[#A12335]/30 cursor-pointer"
+            className="flex h-9 items-center justify-center rounded-xl border border-[#A12335]/50 bg-[#A12335]/15 text-[#F5B7C0] hover:bg-[#A12335]/35 hover:text-white cursor-pointer"
             title={tr("signOut", lang)}
+            aria-label={tr("signOut", lang)}
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -211,13 +280,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const mobileQuickTabs =
-    user.role === "TAILOR"
+    user.role === "TAILOR" || user.role === "CUTTING_MASTER"
       ? visibleNav.slice(0, 3)
       : [
           visibleNav.find((i) => i.key === "dashboard"),
           visibleNav.find((i) => i.key === "newOrder"),
           visibleNav.find((i) => i.key === "orders"),
-          visibleNav.find((i) => i.key === "production"),
+          visibleNav.find((i) => i.key === "billing"),
         ].filter((i): i is NavItem => Boolean(i));
 
   return (
@@ -227,13 +296,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-[#111418]/65 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <div className="relative z-10 h-dvh w-72 max-w-[85vw] overflow-hidden">{sidebarContent}</div>
+      {/* Mobile Drawer with smooth slide & backdrop fade on open/close */}
+      <div
+        aria-hidden={!mobileOpen}
+        className={`no-print fixed inset-0 z-50 flex lg:hidden transition-[visibility] duration-300 motion-reduce:transition-none ${
+          mobileOpen ? "visible pointer-events-auto" : "invisible pointer-events-none"
+        }`}
+      >
+        <div
+          onClick={() => setMobileOpen(false)}
+          className={`fixed inset-0 bg-[#111418]/65 backdrop-blur-xs transition-opacity duration-300 ease-out motion-reduce:transition-none ${
+            mobileOpen ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        <div
+          className={`relative z-10 h-dvh w-72 max-w-[85vw] overflow-hidden transform-gpu transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            mobileOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          {sidebarContent}
         </div>
-      )}
+      </div>
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -256,13 +339,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     Fashion Villa
                   </span>
                   <span className="block truncate text-[10px] text-[#5B626E]">
-                    {lang === "HI" ? "टेलर शॉप मैनेजर" : "Tailor Shop Manager"}
+                    {lang === "HI" ? "डिज़ाइनर स्टूडियो" : "Designer Studio"}
                   </span>
                 </div>
               </div>
-              <span className="hidden lg:inline-flex items-center gap-2 text-xs font-medium text-[#5B626E]">
-                <span className="h-2 w-2 rounded-full bg-[#A12335]" />
-                {lang === "HI" ? "फैशन विला • आसान टेलर शॉप मैनेजर" : "Fashion Villa • Easy Tailor Shop Manager"}
+              <span className="hidden lg:inline-flex items-center gap-2.5 text-xs font-medium text-[#5B626E]">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rotate-45 border border-[#B8943F] bg-[#C8A24A]/35"
+                />
+                {lang === "HI" ? "फैशन विला • डिज़ाइनर स्टूडियो" : "Fashion Villa • Designer Studio"}
               </span>
             </div>
 
@@ -297,16 +383,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {mobileQuickTabs.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(item.href);
+            const isPending = pendingHref === item.href && !isRouteActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium ${
-                  active ? "text-[#A12335] font-semibold" : "text-[#5B626E]"
+                onClick={() => handleNavClick(item.href)}
+                className={`relative overflow-hidden flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-all active:scale-[0.96] ${
+                  active ? "text-[#1E3246] bg-[#1E3246]/8 font-semibold" : "text-[#5B626E]"
                 }`}
               >
                 <Icon className="h-4 w-4" />
                 <span className="truncate max-w-[74px]">{tr(item.key, lang)}</span>
+                {isPending && (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] overflow-hidden rounded-full bg-[#1E3246]/15">
+                    <span className="fv-nav-shimmer block h-full w-1/2 rounded-full" />
+                  </span>
+                )}
               </Link>
             );
           })}

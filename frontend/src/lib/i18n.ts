@@ -1,5 +1,13 @@
 export type Lang = "EN" | "HI";
-export type Role = "OWNER" | "MANAGER" | "TAILOR" | "CUSTOMER";
+export type Role = "OWNER" | "MANAGER" | "CUTTING_MASTER" | "TAILOR" | "CUSTOMER";
+
+export const ROLE_LABELS: Record<Role, { en: string; hi: string }> = {
+  OWNER: { en: "Owner", hi: "मालिक" },
+  MANAGER: { en: "Manager", hi: "मैनेजर" },
+  CUTTING_MASTER: { en: "Cutting Master", hi: "मास्टर कटर" },
+  TAILOR: { en: "Tailor", hi: "कारीगर / दर्जी" },
+  CUSTOMER: { en: "Customer", hi: "ग्राहक" },
+};
 
 export const GARMENT_STAGES = [
   "ORDER_RECEIVED",
@@ -37,6 +45,7 @@ const DICT = {
   publicSite: { EN: "Public Website", HI: "पब्लिक वेबसाइट" },
   signOut: { EN: "Sign Out", HI: "लॉग आउट" },
   myTasks: { EN: "My Assigned Tasks", HI: "मेरे सिलाई कार्य" },
+  cuttingQueue: { EN: "Cutting & Workshop Queue", HI: "कटिंग व कार्य सूची" },
   delayed: { EN: "Delayed", HI: "विलंबित" },
   nextStage: { EN: "Advance Stage", HI: "अगला चरण" },
   reworkReason: { EN: "Rework Reason", HI: "रीवर्क कारण" },
@@ -53,4 +62,18 @@ export type DictKey = keyof typeof DICT;
 
 export function tr(key: DictKey, lang: Lang): string {
   return DICT[key][lang];
+}
+
+export function getStageActionLabel(
+  toStage: GarmentStage,
+  role: Role | undefined,
+  lang: Lang
+): string {
+  const isWorkshop = role === "CUTTING_MASTER" || role === "TAILOR";
+  if (isWorkshop) {
+    if (toStage === "CUTTING") return lang === "HI" ? "कटिंग शुरू" : "Start Cutting";
+    if (toStage === "STITCHING") return lang === "HI" ? "कटिंग हो गई" : "Cutting Done";
+    if (toStage === "READY") return lang === "HI" ? "सिलाई हो गई" : "Stitching Done";
+  }
+  return `${lang === "HI" ? "अगला" : "Next"}: ${STAGE_LABELS[toStage][lang === "HI" ? "hi" : "en"]}`;
 }

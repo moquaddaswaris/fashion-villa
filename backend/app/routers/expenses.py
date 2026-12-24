@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
+from app.core.cache import app_cache
 from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.models import Expense, User
@@ -18,6 +19,7 @@ def list_expenses(
 ):
     expenses = (
         db.query(Expense)
+        .options(joinedload(Expense.recorded_by))
         .filter(Expense.is_archived == False)  # noqa: E712
         .order_by(Expense.expense_date.desc())
         .all()
@@ -73,6 +75,8 @@ def create_expense(
         summary=f"Recorded INR {exp.amount} expense ({exp.category}): {exp.description}",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": exp.id}
 
 
@@ -106,6 +110,8 @@ def update_expense(
         summary=f"Updated expense '{exp.description}' to INR {exp.amount}",
     )
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": exp.id}
 
 
@@ -121,4 +127,6 @@ def archive_expense(
     exp.is_archived = True
     exp.archived_at = datetime.now(timezone.utc)
     db.commit()
+    app_cache.invalidate_prefix("dashboard:")
+    app_cache.invalidate_prefix("reports:")
     return {"id": exp.id, "isArchived": True}

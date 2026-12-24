@@ -163,6 +163,34 @@ body {
   animation: silkShimmer 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes fvWireframeSweep {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+.fv-wireframe-bar {
+  background: linear-gradient(
+    105deg,
+    #e5ebf2 15%,
+    #f3f6fa 42%,
+    #fcf8ee 50%,
+    #f3f6fa 58%,
+    #e5ebf2 85%
+  );
+  background-size: 220% 100%;
+  animation: fvWireframeSweep 1.65s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fv-wireframe-bar {
+    animation: none;
+  }
+}
+
 /* Tactile button/link press & automatic loading feedback */
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
@@ -215,13 +243,17 @@ progress.fv-btn-spinner:indeterminate {
   --thickness: 2px;
   --_spinner-duration: 0.9s;
   position: relative;
-  display: inline-block;
+  display: block;
   flex-shrink: 0;
+  align-self: center;
   width: var(--size);
   height: var(--size);
+  margin: 0;
+  padding: 0;
+  line-height: 1;
   border-radius: 9999px;
   appearance: none;
-  vertical-align: middle;
+  vertical-align: -0.125em;
   background: conic-gradient(
       from var(--_from),
       currentColor calc(var(--_to) - var(--_from)),
@@ -259,24 +291,30 @@ progress.fv-btn-spinner:indeterminate {
 }
 
 /* Fallback inline ring spinner for any native <button> / <Link> loading via data-fv-loading */
-[data-fv-loading="true"]:not([data-fv-spinner="react"])::after {
+[data-fv-loading="true"]:not([data-fv-spinner="react"]):not([data-no-btn-loading="true"])::after {
   content: "";
   display: inline-block;
   flex-shrink: 0;
+  align-self: center;
   width: 0.85em;
   height: 0.85em;
-  margin-left: 0.35em;
+  margin-inline-start: 0.25em;
   border-radius: 9999px;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
   border-top-color: currentColor;
-  vertical-align: middle;
+  vertical-align: -0.125em;
   animation: fvSpin 0.72s linear infinite;
 }
 
 .fv-top-progress {
-  height: 2px;
-  background: rgba(17, 20, 24, 0.08);
+  height: 3px;
+  background: rgba(200, 162, 74, 0.16);
   overflow: hidden;
+}
+
+.fv-nav-shimmer {
+  background: linear-gradient(90deg, transparent 0%, #f2cc38 50%, transparent 100%);
+  animation: silkShimmer 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .fv-top-progress::before {
