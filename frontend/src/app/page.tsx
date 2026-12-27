@@ -478,87 +478,105 @@ export default function PublicHomePage() {
       </header>
 
       <main>
-        {/* 2. CLEAN HERO SECTION */}
+        {/* 2. EDITORIAL HERO BANNER (ALIGNED ZERO-WHITESPACE SHOWCASE) */}
         <section className="bg-[#F7F7F7] border-b border-[#E5E7EB]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-              {/* Left Copy */}
-              <div className="lg:col-span-7 space-y-4">
-                <h1
-                  className="font-hero-title font-semibold tracking-tight text-[#111418] leading-[1.08]"
-                  style={{ fontSize: "clamp(2.15rem, 1.35rem + 2.4vw, 3.35rem)" }}
-                >
-                  Custom Tailored Suits, Shirts &amp; Ethnic Wear.
-                </h1>
-
-                <p className="text-[15px] sm:text-base font-normal text-[#4B5563] leading-[1.38] max-w-xl">
-                  Bring your favourite fabric to <strong className="font-semibold text-[#111418]">Fashion Villa</strong>.
-                  From crisp formal shirts and trousers to 3-piece wedding suits, blazers, safaris, and kurtas&mdash;stitched
-                  to your exact measurements.
-                </p>
-
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
-                  <a
-                    href="#catalogue"
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#111418] text-white text-sm font-medium hover:bg-[#1E3246] transition-colors"
-                  >
-                    <span>Explore Catalogue &amp; Prices</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </a>
-                  <a
-                    href="#booking"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white border border-[#D1D5DB] text-[#111418] text-sm font-medium hover:border-[#111418] transition-colors"
-                  >
-                    Book Private Fitting
-                  </a>
-                </div>
-
-                {/* Live Order Status Tracker */}
-                <div id="track" className="scroll-mt-20 pt-4 border-t border-[#E5E7EB]">
-                  <p className="text-xs font-medium text-[#4B5563] mb-2">
-                    Already placed an order? Check your stitching status:
-                  </p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const code = trackCode.trim().toUpperCase();
-                      if (!code) {
-                        notify("Enter an Order ID (for example 26FV0001)", "error");
-                        return;
-                      }
-                      router.push(`/track/${code}`);
-                    }}
-                    className="flex max-w-md flex-col gap-2 sm:flex-row"
-                  >
-                    <div className="relative flex-1">
-                      <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#9CA3AF]" />
-                      <Input
-                        value={trackCode}
-                        onChange={(e) => setTrackCode(e.target.value)}
-                        placeholder="Enter Order ID (e.g. 26FV0001)"
-                        aria-label="Track order number"
-                        className="pl-10 bg-white border-[#D1D5DB] uppercase placeholder:normal-case"
-                      />
-                    </div>
-                    <Button type="submit" variant="accent">
-                      Track Order <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </form>
-                </div>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+            <div className="relative overflow-hidden rounded-2xl border border-[#DCE3EC] bg-white shadow-md">
+              {/* Mobile / Tablet Editorial Image (Centered on Subject) */}
+              <div className="lg:hidden overflow-hidden bg-[#647F8A]">
+                <img
+                  src="/atelier/hero-banner-v4.webp"
+                  alt="Tailored navy textured blazer over cream knitwear in Fashion Villa studio portrait"
+                  width={1920}
+                  height={1080}
+                  fetchPriority="high"
+                  loading="eager"
+                  className="w-full aspect-[4/3] sm:aspect-[16/10] object-cover object-[88%_4%]"
+                />
               </div>
 
-              {/* Right Hero Editorial Showcase */}
-              <div className="lg:col-span-5">
-                <div className="mx-auto max-w-[430px] lg:ml-auto overflow-hidden rounded-2xl bg-[#EAECEF] border border-[#E5E7EB] shadow-md">
-                  <img
-                    src="/atelier/hero-editorial.webp"
-                    alt="Tailored navy textured blazer over cream knitwear in Fashion Villa studio portrait"
-                    width={855}
-                    height={1280}
-                    fetchPriority="high"
-                    loading="eager"
-                    className="w-full aspect-[3/4] max-h-[460px] sm:max-h-[520px] object-cover object-[50%_8%]"
-                  />
+              {/* Desktop Full-Width Extended Studio Background + Left Contrast Scrim */}
+              <img
+                src="/atelier/hero-banner-v4.webp"
+                alt="Tailored navy textured blazer in Fashion Villa studio"
+                width={1920}
+                height={1080}
+                fetchPriority="high"
+                loading="eager"
+                className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 h-full w-full object-cover object-[100%_0%] select-none"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 bg-gradient-to-r from-[#132029]/90 via-[#1A2D39]/62 via-42% to-transparent"
+              />
+
+              {/* Hero Copy & Order Tracker */}
+              <div className="relative z-10 flex flex-col justify-center p-5 sm:p-7 lg:w-[54%] lg:min-h-[480px] xl:min-h-[510px] lg:p-10 xl:p-12">
+                <div className="w-full max-w-lg space-y-5">
+                  <div className="space-y-3">
+                    <h1
+                      className="font-hero-title font-semibold tracking-tight text-[#111418] lg:text-white leading-[1.08]"
+                      style={{ fontSize: "clamp(2rem, 1.3rem + 2.2vw, 3.15rem)" }}
+                    >
+                      Custom Tailored Suits, Shirts &amp; Ethnic Wear.
+                    </h1>
+
+                    <p className="text-[15px] sm:text-base font-normal text-[#4B5563] lg:text-[#E5E7EB] leading-[1.48]">
+                      Bring your favourite fabric to{" "}
+                      <strong className="font-semibold text-[#111418] lg:text-white">Fashion Villa</strong>.
+                      From crisp formal shirts and trousers to 3-piece wedding suits, blazers, safaris, and kurtas&mdash;stitched
+                      to your exact measurements.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <a
+                      href="#catalogue"
+                      className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 px-6 rounded-full bg-[#111418] text-white lg:bg-white lg:text-[#111418] text-sm font-semibold hover:bg-[#1E3246] lg:hover:bg-[#F3F4F6] transition-colors whitespace-nowrap"
+                    >
+                      <span>Explore Catalogue &amp; Prices</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </a>
+                    <a
+                      href="#booking"
+                      className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 px-6 rounded-full bg-white border border-[#D1D5DB] text-[#111418] lg:bg-white/10 lg:border-white/35 lg:text-white lg:backdrop-blur-sm text-sm font-medium hover:border-[#111418] lg:hover:bg-white/20 transition-colors whitespace-nowrap"
+                    >
+                      Book Private Fitting
+                    </a>
+                  </div>
+
+                  {/* Live Order Status Tracker */}
+                  <div id="track" className="scroll-mt-20 pt-4 border-t border-[#E5E7EB] lg:border-white/20">
+                    <p className="text-xs font-medium text-[#4B5563] lg:text-[#CBD5E1] mb-2.5">
+                      Already placed an order? Check your stitching status:
+                    </p>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const code = trackCode.trim().toUpperCase();
+                        if (!code) {
+                          notify("Enter an Order ID (for example 26FV0001)", "error");
+                          return;
+                        }
+                        router.push(`/track/${code}`);
+                      }}
+                      className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+                        <Input
+                          value={trackCode}
+                          onChange={(e) => setTrackCode(e.target.value)}
+                          placeholder="Enter Order ID (e.g. 26FV0001)"
+                          aria-label="Track order number"
+                          className="h-11 min-h-[44px] rounded-full pl-10 pr-4 bg-white border-[#D1D5DB] lg:border-transparent text-[#111418] uppercase placeholder:normal-case"
+                        />
+                      </div>
+                      <Button type="submit" variant="accent" className="h-11 min-h-[44px] rounded-full px-5 shrink-0">
+                        Track Order <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </form>
+                  </div>
                 </div>
               </div>
             </div>
