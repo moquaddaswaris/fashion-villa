@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, CheckCircle2, Clock, ExternalLink, MapPin, Phone, Ruler, Scissors, Search } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, ExternalLink, MapPin, Phone, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { formatINR, safeJsonParse } from "@/lib/utils";
 import { useAuth } from "@/components/providers";
@@ -269,6 +269,37 @@ const CATEGORY_TABS = [
   { key: "OTHER", label: "Other Items" },
 ];
 
+const CATEGORY_DISCOUNT_PCT: Record<string, number> = {
+  SUIT: 30,
+  BLAZER: 25,
+  SAFARI: 32,
+  TROUSERS: 35,
+  SHIRT: 38,
+  KURTA: 30,
+  PYJAMA: 40,
+  OTHER: 28,
+};
+
+function getDiscountPricing(price: number, category: string, offerTag?: string) {
+  const safePrice = Math.max(100, Math.round(price));
+  let targetPct = CATEGORY_DISCOUNT_PCT[category.toUpperCase()] ?? 28;
+  const tagPctMatch = offerTag?.match(/(\d+)\s*%/);
+  if (tagPctMatch) {
+    const parsed = Number(tagPctMatch[1]);
+    if (parsed >= 15 && parsed <= 60) {
+      targetPct = parsed;
+    }
+  }
+  const rawMrp = safePrice / (1 - targetPct / 100);
+  const roundedMrp =
+    rawMrp >= 2000
+      ? Math.round(rawMrp / 100) * 100 - 1
+      : Math.round(rawMrp / 50) * 50 - 1;
+  const mrp = Math.max(safePrice + 100, roundedMrp);
+  const pctOff = Math.round(((mrp - safePrice) / mrp) * 100);
+  return { price: safePrice, mrp, pctOff };
+}
+
 const CATEGORY_LABELS: Record<string, string> = {
   SUIT: "Suit",
   BLAZER: "Blazer",
@@ -280,22 +311,52 @@ const CATEGORY_LABELS: Record<string, string> = {
   OTHER: "Other Item",
 };
 
+const TIME_SLOTS = [
+  "10:30 AM - 11:30 AM",
+  "11:30 AM - 12:30 PM",
+  "02:00 PM - 03:30 PM",
+  "04:00 PM - 05:30 PM",
+  "06:00 PM - 07:30 PM",
+];
+
+const ENQUIRY_TOPICS = [
+  "Wedding Suit Quote",
+  "Bulk / Family Order",
+  "Turnaround & Fitting",
+  "Cloth Requirement",
+];
+
+function cleanPhoneInput(raw: string): string {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length > 10 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  }
+  return digits.slice(0, 10);
+}
+
+function isValidIndianPhone(val: string) {
+  let digits = val.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return /^[6-9]\d{9}$/.test(digits);
+}
+
 const appointmentSchema = z.object({
-  customerName: z.string().min(2, "Enter your full name"),
-  phone: z.string().min(8, "Enter a valid mobile number"),
-  email: z.string().email("Invalid email").optional().or(z.literal("")),
-  preferredDate: z.string().min(4, "Select a preferred date"),
-  preferredSlot: z.string().min(2),
-  serviceType: z.string().min(2),
-  notes: z.string().optional(),
+  customerName: z.string().trim().min(2, "Enter your full name (min 2 characters)"),
+  phone: z.string().trim().refine(isValidIndianPhone, "Enter a valid 10-digit Indian mobile number"),
+  email: z.string().trim().email("Enter a valid email address").optional().or(z.literal("")),
+  preferredDate: z.string().min(10, "Select a preferred date"),
+  preferredSlot: z.string().min(2, "Select a time slot"),
+  serviceType: z.string().min(2, "Select a garment type"),
+  notes: z.string().trim().max(500, "Max 500 characters").optional(),
 });
 
 const enquirySchema = z.object({
-  name: z.string().min(2, "Enter your name"),
-  phone: z.string().min(8, "Enter a valid mobile number"),
-  email: z.string().email("Invalid email").optional().or(z.literal("")),
-  subject: z.string().min(3, "Enter a subject"),
-  message: z.string().min(6, "Share details about your fabric or requirement"),
+  name: z.string().trim().min(2, "Enter your name"),
+  phone: z.string().trim().refine(isValidIndianPhone, "Enter a valid 10-digit Indian mobile number"),
+  email: z.string().trim().email("Enter a valid email address").optional().or(z.literal("")),
+  subject: z.string().trim().min(3, "Enter a subject"),
+  message: z.string().trim().min(6, "Share details about your fabric or requirement").max(1000, "Max 1000 characters"),
 });
 
 export default function PublicHomePage() {
@@ -303,8 +364,19 @@ export default function PublicHomePage() {
   const { user, notify } = useAuth();
   const [trackCode, setTrackCode] = useState("");
   const [catFilter, setCatFilter] = useState("");
-  const [apptReceipt, setApptReceipt] = useState<string | null>(null);
-  const [enqSuccess, setEnqSuccess] = useState(false);
+  const [apptReceipt, setApptReceipt] = useState<{
+    referenceCode: string;
+    customerName: string;
+    serviceType: string;
+    preferredDate: string;
+    preferredSlot: string;
+  } | null>(null);
+  const [apptServerError, setApptServerError] = useState<string | null>(null);
+  const [enqReceipt, setEnqReceipt] = useState<{ referenceCode: string; subject: string } | null>(null);
+  const [enqServerError, setEnqServerError] = useState<string | null>(null);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const maxBookingIso = useMemo(() => new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10), []);
 
   const { data } = useQuery({
     queryKey: ["public-info"],
@@ -371,33 +443,56 @@ export default function PublicHomePage() {
   });
 
   const onBookAppointment = apptForm.handleSubmit(async (values) => {
+    setApptServerError(null);
     try {
-      await apiRequest("/api/public/appointments", {
+      const res = await apiRequest<{
+        id: string;
+        referenceCode?: string;
+        preferredDate?: string;
+        preferredSlot?: string;
+        serviceType?: string;
+      }>("/api/public/appointments", {
         method: "POST",
         body: JSON.stringify(values),
       });
-      setApptReceipt(
-        `Thank you, ${values.customerName}. Your ${values.serviceType} fitting is scheduled for ${values.preferredDate} (${values.preferredSlot}).`
-      );
+      setApptReceipt({
+        referenceCode: res.referenceCode || `APT-${res.id.slice(0, 6).toUpperCase()}`,
+        customerName: values.customerName,
+        serviceType: res.serviceType || values.serviceType,
+        preferredDate: res.preferredDate || values.preferredDate,
+        preferredSlot: res.preferredSlot || values.preferredSlot,
+      });
       notify("Fitting appointment confirmed!");
     } catch (err: any) {
-      notify(err.message, "error");
+      const msg = err?.message || "Could not reserve appointment.";
+      setApptServerError(msg);
+      notify(msg, "error");
     }
   });
 
   const onSendEnquiry = enqForm.handleSubmit(async (values) => {
+    setEnqServerError(null);
     try {
-      await apiRequest("/api/public/enquiries", {
+      const res = await apiRequest<{ id: string; referenceCode?: string }>("/api/public/enquiries", {
         method: "POST",
         body: JSON.stringify(values),
       });
-      setEnqSuccess(true);
+      setEnqReceipt({
+        referenceCode: res.referenceCode || `ENQ-${res.id.slice(0, 6).toUpperCase()}`,
+        subject: values.subject,
+      });
       enqForm.reset();
       notify("Enquiry sent to Fashion Villa desk!");
     } catch (err: any) {
-      notify(err.message, "error");
+      const msg = err?.message || "Could not send enquiry.";
+      setEnqServerError(msg);
+      notify(msg, "error");
     }
   });
+
+  const selectedSlot = apptForm.watch("preferredSlot");
+  const enqSubjectVal = enqForm.watch("subject") || "";
+  const enqMessageVal = enqForm.watch("message") || "";
 
   const shop = data?.shop;
   const shopHours = safeJsonParse<{ monSat?: string; sun?: string }>(shop?.hoursJson, {});
@@ -603,16 +698,16 @@ export default function PublicHomePage() {
               </div>
 
               {/* Category Tabs */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
                   {CATEGORY_TABS.map((tab) => (
                     <button
                       key={tab.key || "ALL"}
                       type="button"
                       onClick={() => setCatFilter(tab.key)}
-                      className={`rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium transition-all cursor-pointer ${
                         catFilter === tab.key
-                          ? "bg-[#111418] text-white"
+                          ? "bg-[#111418] text-white shadow-xs"
                           : "bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB] hover:text-[#111418]"
                       }`}
                     >
@@ -620,72 +715,100 @@ export default function PublicHomePage() {
                     </button>
                   ))}
                 </div>
-                <span className="text-xs font-medium text-[#6B7280]">
+                <span className="shrink-0 text-xs font-medium tabular-nums text-[#6B7280]">
                   {displayCatalogue.length} {displayCatalogue.length === 1 ? "style" : "styles"}
                 </span>
               </div>
             </div>
 
-            {/* Product Grid (Louis Philippe / Bombay Shirts Compact Grid) */}
+            {/* Product Grid (Compact Menswear Lookbook Cards) */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-              {displayCatalogue.map((item) => (
-                <article
-                  key={item.id}
-                  className="group rounded-xl overflow-hidden bg-white border border-[#E5E7EB] hover:border-[#111418]/40 hover:shadow-md transition-all flex flex-col"
-                >
-                  <div className="relative overflow-hidden bg-[#F5F5F5] border-b border-[#E5E7EB]">
-                    <img
-                      src={item.imageUrl || "/catalogue/suit-bespoke.webp"}
-                      alt={item.title}
-                      width={600}
-                      height={600}
-                      loading="lazy"
-                      className="aspect-square w-full object-cover object-[50%_18%] transition-transform duration-500 group-hover:scale-105"
-                    />
-                    {item.offerTag && (
-                      <span className="absolute left-2.5 top-2.5 rounded bg-[#C81E2B] px-2 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase text-white shadow-sm">
-                        {item.offerTag}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-[#6B7280]">
-                        <span>{CATEGORY_LABELS[item.category] || item.category}</span>
-                        <span>{item.turnaroundDays} Days</span>
-                      </div>
-                      <h3 className="font-display text-sm sm:text-base font-semibold text-[#111418] leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="line-clamp-2 text-[11.5px] sm:text-xs text-[#6B7280] leading-snug">
-                        {item.description}
-                      </p>
-                      {item.fabricSuggestion && (
-                        <p className="break-words whitespace-normal text-[11px] text-[#4B5563] font-medium leading-snug pt-0.5">
-                          Cloth: {item.fabricSuggestion}
-                        </p>
+              {displayCatalogue.map((item) => {
+                const isHighlightTag =
+                  item.offerTag &&
+                  (item.offerTag.includes("OFF") || item.offerTag.includes("FESTIVE"));
+                return (
+                  <article
+                    key={item.id}
+                    className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_2px_10px_-4px_rgba(17,20,24,0.06)] transition-all duration-300 hover:-translate-y-1 hover:border-[#1E3246]/45 hover:shadow-[0_18px_36px_-14px_rgba(17,20,24,0.18)]"
+                  >
+                    <div className="relative aspect-square overflow-hidden bg-[#F3F4F6] border-b border-[#E5E7EB]">
+                      <img
+                        src={item.imageUrl || "/catalogue/suit-bespoke.webp"}
+                        alt={item.title}
+                        width={600}
+                        height={600}
+                        loading="lazy"
+                        className="h-full w-full object-cover object-[50%_15%] transition-transform duration-700 group-hover:scale-[1.06]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/30 via-black/5 to-transparent"
+                      />
+                      {item.offerTag && (
+                        <span
+                          className={`absolute left-2.5 top-2.5 rounded-md px-2 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase text-white shadow-sm ${
+                            isHighlightTag ? "bg-[#A12335]" : "bg-[#111418]/90 backdrop-blur-xs"
+                          }`}
+                        >
+                          {item.offerTag}
+                        </span>
                       )}
-                    </div>
-                  </div>
-                  <div className="bg-[#FAFAFA] px-3.5 py-2.5 sm:px-4 sm:py-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
-                    <div>
-                      <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-[#6B7280]">
-                        {showCataloguePrices ? "Stitching From" : "Tailoring Rate"}
-                      </span>
-                      <span className="text-sm sm:text-base font-semibold text-[#111418]">
-                        {showCataloguePrices ? formatINR(item.startingPrice) : "Custom Quote"}
+                      <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#111418] shadow-xs backdrop-blur-xs">
+                        <Clock className="h-2.5 w-2.5 text-[#A12335]" />
+                        {item.turnaroundDays} Days
                       </span>
                     </div>
-                    <a
-                      href="#booking"
-                      onClick={() => apptForm.setValue("serviceType", mapServiceType(item.category))}
-                      className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D1D5DB] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#111418] hover:bg-[#111418] hover:text-white hover:border-[#111418] transition-colors"
-                    >
-                      Book <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                    </a>
-                  </div>
-                </article>
-              ))}
+
+                    <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A12335]">
+                          {CATEGORY_LABELS[item.category] || item.category}
+                        </p>
+                        <h3 className="mt-0.5 font-display text-sm sm:text-[15px] font-semibold text-[#111418] leading-snug line-clamp-1">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 text-[11.5px] sm:text-xs text-[#6B7280] leading-snug">
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-auto border-t border-[#ECEFF3] bg-[#FAFBFD] px-3 py-2.5 sm:px-3.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block text-[9px] sm:text-[10px] font-medium uppercase tracking-wider text-[#6B7280]">
+                          {showCataloguePrices ? "Stitching From" : "Tailoring Rate"}
+                        </span>
+                        {showCataloguePrices ? (() => {
+                          const pricing = getDiscountPricing(item.startingPrice, item.category, item.offerTag);
+                          return (
+                            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0 leading-tight">
+                              <span className="text-[15px] sm:text-[17px] font-bold tabular-nums text-[#111418]">
+                                {formatINR(pricing.price)}
+                              </span>
+                              <span className="text-[11px] sm:text-xs tabular-nums text-[#7E8794] line-through">
+                                {formatINR(pricing.mrp)}
+                              </span>
+                              <span className="text-[11px] sm:text-xs font-semibold tabular-nums text-[#15803D]">
+                                {pricing.pctOff}% off
+                              </span>
+                            </div>
+                          );
+                        })() : (
+                          <span className="text-sm sm:text-base font-bold text-[#111418]">Custom Quote</span>
+                        )}
+                      </div>
+                      <a
+                        href="#booking"
+                        onClick={() => apptForm.setValue("serviceType", mapServiceType(item.category))}
+                        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full bg-[#111418] px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold text-white transition-colors group-hover:bg-[#A12335]"
+                      >
+                        Book <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
             {/* 3A. SIMPLE CLOTH METERAGE GUIDE ("HOW MUCH CLOTH TO BRING?") */}
@@ -788,35 +911,103 @@ export default function PublicHomePage() {
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                  <div className="rounded-xl bg-white border border-[#E5E7EB] p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#A12335]">01. Measure</span>
-                      <Ruler className="h-4 w-4 text-[#A12335]" />
+                  {/* 01. Measure */}
+                  <div className="group relative overflow-hidden rounded-2xl border border-[#E5D7D9] bg-gradient-to-br from-white to-[#FDF8F9] p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#A12335]/40 hover:shadow-md">
+                    <svg
+                      viewBox="0 0 160 120"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-2 -bottom-2 h-24 w-32 text-[#A12335]"
+                    >
+                      <circle cx="132" cy="100" r="52" fill="currentColor" fillOpacity="0.06" />
+                      <circle cx="132" cy="100" r="34" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1.25" />
+                      <path
+                        d="M72 114H154M90 114V104M106 114V107M122 114V102M138 114V107M154 114V104"
+                        stroke="currentColor"
+                        strokeOpacity="0.22"
+                        strokeWidth="1.25"
+                      />
+                    </svg>
+                    <div className="relative z-10">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#A12335]">
+                          01 &bull; Measure
+                        </span>
+                        <span className="h-1.5 w-6 rounded-full bg-[#A12335]/75" />
+                      </div>
+                      <p className="mt-2.5 text-sm font-semibold text-[#111418]">Cloth &amp; Sizing</p>
+                      <p className="mt-1 text-xs text-[#5B626E] leading-relaxed">
+                        Bring your fabric and choose collar, cuff, and fit preferences.
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-sm font-semibold text-[#111418]">Cloth &amp; Sizing</p>
-                    <p className="mt-1 text-xs text-[#6B7280]">
-                      Bring your fabric and choose collar, cuff, and fit preferences.
-                    </p>
                   </div>
-                  <div className="rounded-xl bg-white border border-[#E5E7EB] p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#A12335]">02. Cut &amp; Stitch</span>
-                      <Scissors className="h-4 w-4 text-[#A12335]" />
+
+                  {/* 02. Cut & Stitch */}
+                  <div className="group relative overflow-hidden rounded-2xl border border-[#D4DFEC] bg-gradient-to-br from-white to-[#F5F8FC] p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#1E3246]/45 hover:shadow-md">
+                    <svg
+                      viewBox="0 0 160 120"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-2 -bottom-2 h-24 w-32 text-[#1E3246]"
+                    >
+                      <polygon points="160,18 160,120 74,120" fill="currentColor" fillOpacity="0.07" />
+                      <polygon points="160,52 160,120 108,120" fill="currentColor" fillOpacity="0.07" />
+                      <path
+                        d="M66 114C92 86 118 92 148 54"
+                        stroke="currentColor"
+                        strokeOpacity="0.22"
+                        strokeWidth="1.25"
+                        strokeDasharray="4 3"
+                      />
+                    </svg>
+                    <div className="relative z-10">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#1E3246]">
+                          02 &bull; Cut &amp; Stitch
+                        </span>
+                        <span className="h-1.5 w-6 rounded-full bg-[#1E3246]/80" />
+                      </div>
+                      <p className="mt-2.5 text-sm font-semibold text-[#111418]">Master Tailoring</p>
+                      <p className="mt-1 text-xs text-[#5B626E] leading-relaxed">
+                        Individually cut and stitched by our dedicated specialist karigars.
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-sm font-semibold text-[#111418]">Master Tailoring</p>
-                    <p className="mt-1 text-xs text-[#6B7280]">
-                      Individually cut and stitched by our dedicated specialist karigars.
-                    </p>
                   </div>
-                  <div className="rounded-xl bg-white border border-[#E5E7EB] p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#A12335]">03. Fit &amp; Pick Up</span>
-                      <CheckCircle2 className="h-4 w-4 text-[#A12335]" />
+
+                  {/* 03. Fit & Pick Up */}
+                  <div className="group relative overflow-hidden rounded-2xl border border-[#CBE5D8] bg-gradient-to-br from-white to-[#F3FAF6] p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#145A3E]/45 hover:shadow-md">
+                    <svg
+                      viewBox="0 0 160 120"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-2 -bottom-2 h-24 w-32 text-[#145A3E]"
+                    >
+                      <circle cx="126" cy="96" r="52" fill="currentColor" fillOpacity="0.07" />
+                      <circle cx="126" cy="96" r="34" fill="currentColor" fillOpacity="0.06" />
+                      <rect
+                        x="94"
+                        y="56"
+                        width="42"
+                        height="42"
+                        rx="10"
+                        transform="rotate(20 94 56)"
+                        stroke="currentColor"
+                        strokeOpacity="0.18"
+                        strokeWidth="1.25"
+                      />
+                    </svg>
+                    <div className="relative z-10">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#145A3E]">
+                          03 &bull; Fit &amp; Pick Up
+                        </span>
+                        <span className="h-1.5 w-6 rounded-full bg-[#145A3E]/80" />
+                      </div>
+                      <p className="mt-2.5 text-sm font-semibold text-[#111418]">Trial &amp; Delivery</p>
+                      <p className="mt-1 text-xs text-[#5B626E] leading-relaxed">
+                        Final trial check, steam press, and live ready tracking.
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-sm font-semibold text-[#111418]">Trial &amp; Delivery</p>
-                    <p className="mt-1 text-xs text-[#6B7280]">
-                      Final trial check, steam press, and live ready tracking.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -829,8 +1020,24 @@ export default function PublicHomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div className="grid gap-6 lg:grid-cols-12 items-stretch">
               {/* Appointment Booking Card */}
-              <div className="lg:col-span-7 bg-[#FAFAFA] rounded-2xl border border-[#E5E7EB] p-6 sm:p-7 flex flex-col justify-between">
-                <div>
+              <div className="relative lg:col-span-7 overflow-hidden rounded-2xl border border-[#DCE3EC] bg-gradient-to-br from-white via-[#FAFBFD] to-[#F3F6FA] p-6 sm:p-7 flex flex-col justify-between shadow-[0_14px_34px_-18px_rgba(17,20,24,0.14)]">
+                <svg
+                  viewBox="0 0 600 420"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full text-[#1E3246]"
+                >
+                  <circle cx="570" cy="40" r="145" fill="currentColor" fillOpacity="0.035" />
+                  <circle cx="570" cy="40" r="95" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1.25" />
+                  <path
+                    d="M420 420C475 340 535 335 600 260V420H420Z"
+                    fill="#C88A1E"
+                    fillOpacity="0.055"
+                  />
+                  <line x1="390" y1="410" x2="590" y2="220" stroke="#C88A1E" strokeOpacity="0.12" strokeWidth="1.25" strokeDasharray="5 5" />
+                </svg>
+
+                <div className="relative z-10">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E5E7EB]">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A12335]">
@@ -860,53 +1067,124 @@ export default function PublicHomePage() {
                       </a>
                     </div>
                   ) : apptReceipt ? (
-                    <div className="p-5 rounded-xl bg-white border border-[#D1D5DB] text-sm text-[#111418] flex items-start justify-between gap-4">
-                      <div>
-                        <p className="font-semibold">Appointment Reserved</p>
-                        <p className="text-xs text-[#4B5563] mt-1">{apptReceipt}</p>
+                    <div className="rounded-xl border border-[#145A3E]/30 bg-[#F2FAF6] p-5 text-sm text-[#111418] space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#145A3E]" />
+                          <div>
+                            <p className="font-semibold text-base text-[#111418]">Appointment Request Received</p>
+                            <p className="text-xs text-[#4B5563] mt-0.5">
+                              Thank you, <strong>{apptReceipt.customerName}</strong>. Our reception desk will confirm shortly.
+                            </p>
+                          </div>
+                        </div>
+                        <span className="rounded-md bg-white border border-[#145A3E]/30 px-2.5 py-1 font-mono-tech text-xs font-bold text-[#145A3E]">
+                          {apptReceipt.referenceCode}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setApptReceipt(null);
-                          apptForm.reset();
-                        }}
-                        className="text-xs font-medium underline text-[#4B5563] hover:text-[#111418] cursor-pointer"
-                      >
-                        Book Another
-                      </button>
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-full bg-white border border-[#DCE3EC] px-3 py-1 font-medium text-[#1E3246]">
+                          Garment: {apptReceipt.serviceType}
+                        </span>
+                        <span className="rounded-full bg-white border border-[#DCE3EC] px-3 py-1 font-medium text-[#1E3246]">
+                          Date: {apptReceipt.preferredDate}
+                        </span>
+                        <span className="rounded-full bg-white border border-[#DCE3EC] px-3 py-1 font-medium text-[#1E3246]">
+                          Slot: {apptReceipt.preferredSlot}
+                        </span>
+                      </div>
+                      <div className="pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setApptReceipt(null);
+                            setApptServerError(null);
+                            apptForm.reset({
+                              preferredSlot: "11:30 AM - 12:30 PM",
+                              serviceType: "SUIT",
+                              preferredDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+                            });
+                          }}
+                        >
+                          Book Another Appointment
+                        </Button>
+                      </div>
                     </div>
                   ) : (
-                    <form onSubmit={onBookAppointment} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <form onSubmit={onBookAppointment} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {apptServerError && (
+                        <div className="sm:col-span-2 rounded-xl border border-[#A12335]/35 bg-[#FBECEF] px-3.5 py-2.5 text-xs font-medium text-[#A12335]">
+                          {apptServerError}
+                        </div>
+                      )}
                       <div>
-                        <label htmlFor="clientName" className="block text-xs font-medium text-[#374151] mb-1.5">
+                        <label htmlFor="clientName" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Full Name *
                         </label>
-                        <Input id="clientName" {...apptForm.register("customerName")} placeholder="e.g. Aarav Sharma" />
+                        <Input
+                          id="clientName"
+                          autoComplete="name"
+                          aria-invalid={Boolean(apptForm.formState.errors.customerName)}
+                          {...apptForm.register("customerName")}
+                          placeholder="e.g. Aarav Sharma"
+                          className="bg-white"
+                        />
                         {apptForm.formState.errors.customerName && (
                           <p className="mt-1 text-xs text-[#A12335]">{apptForm.formState.errors.customerName.message}</p>
                         )}
                       </div>
                       <div>
-                        <label htmlFor="clientPhone" className="block text-xs font-medium text-[#374151] mb-1.5">
+                        <label htmlFor="clientPhone" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Mobile Number *
                         </label>
-                        <Input id="clientPhone" type="tel" {...apptForm.register("phone")} placeholder="+91 98765 43210" />
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 border-r border-[#DCE3EC] pr-2 text-xs font-semibold text-[#5B626E]">
+                            +91
+                          </span>
+                          <Input
+                            id="clientPhone"
+                            type="tel"
+                            inputMode="numeric"
+                            autoComplete="tel"
+                            maxLength={10}
+                            aria-invalid={Boolean(apptForm.formState.errors.phone)}
+                            {...apptForm.register("phone", {
+                              onChange: (e) => {
+                                e.target.value = cleanPhoneInput(e.target.value);
+                              },
+                            })}
+                            placeholder="9876543210"
+                            className="bg-white pl-12"
+                          />
+                        </div>
                         {apptForm.formState.errors.phone && (
                           <p className="mt-1 text-xs text-[#A12335]">{apptForm.formState.errors.phone.message}</p>
                         )}
                       </div>
                       <div>
-                        <label htmlFor="clientEmail" className="block text-xs font-medium text-[#374151] mb-1.5">
+                        <label htmlFor="clientEmail" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Email (Optional)
                         </label>
-                        <Input id="clientEmail" type="email" {...apptForm.register("email")} placeholder="you@example.com" />
+                        <Input
+                          id="clientEmail"
+                          type="email"
+                          autoComplete="email"
+                          aria-invalid={Boolean(apptForm.formState.errors.email)}
+                          {...apptForm.register("email")}
+                          placeholder="you@example.com"
+                          className="bg-white"
+                        />
+                        {apptForm.formState.errors.email && (
+                          <p className="mt-1 text-xs text-[#A12335]">{apptForm.formState.errors.email.message}</p>
+                        )}
                       </div>
                       <div>
-                        <label htmlFor="garmentType" className="block text-xs font-medium text-[#374151] mb-1.5">
+                        <label htmlFor="garmentType" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Garment Type
                         </label>
-                        <Select id="garmentType" {...apptForm.register("serviceType")}>
+                        <Select id="garmentType" {...apptForm.register("serviceType")} className="bg-white">
                           <option value="SUIT">3-Piece / 2-Piece Suit</option>
                           <option value="BLAZER">Blazer / Sport Coat</option>
                           <option value="SHIRT">Formal Shirt</option>
@@ -916,35 +1194,61 @@ export default function PublicHomePage() {
                         </Select>
                       </div>
                       <div>
-                        <label htmlFor="fittingDate" className="block text-xs font-medium text-[#374151] mb-1.5">
-                          Preferred Date
+                        <label htmlFor="fittingDate" className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Preferred Date *
                         </label>
-                        <Input id="fittingDate" type="date" {...apptForm.register("preferredDate")} />
+                        <Input
+                          id="fittingDate"
+                          type="date"
+                          min={todayIso}
+                          max={maxBookingIso}
+                          aria-invalid={Boolean(apptForm.formState.errors.preferredDate)}
+                          {...apptForm.register("preferredDate")}
+                          className="bg-white"
+                        />
+                        {apptForm.formState.errors.preferredDate && (
+                          <p className="mt-1 text-xs text-[#A12335]">{apptForm.formState.errors.preferredDate.message}</p>
+                        )}
                       </div>
                       <div>
-                        <label htmlFor="fittingSlot" className="block text-xs font-medium text-[#374151] mb-1.5">
-                          Time Slot
-                        </label>
-                        <Select id="fittingSlot" {...apptForm.register("preferredSlot")}>
-                          <option value="10:30 AM - 11:30 AM">10:30 AM - 11:30 AM</option>
-                          <option value="11:30 AM - 12:30 PM">11:30 AM - 12:30 PM</option>
-                          <option value="02:00 PM - 03:30 PM">02:00 PM - 03:30 PM</option>
-                          <option value="04:00 PM - 05:30 PM">04:00 PM - 05:30 PM</option>
-                          <option value="06:00 PM - 07:30 PM">06:00 PM - 07:30 PM</option>
-                        </Select>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label htmlFor="fittingNotes" className="block text-xs font-medium text-[#374151] mb-1.5">
+                        <label htmlFor="fittingNotes" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Notes (Optional)
                         </label>
                         <Input
                           id="fittingNotes"
+                          maxLength={500}
                           {...apptForm.register("notes")}
-                          placeholder="e.g. Bringing 3.5m suit cloth or Safari stitching"
+                          placeholder="e.g. Bringing 3.5m suit cloth"
+                          className="bg-white"
                         />
                       </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Preferred Time Slot *
+                        </label>
+                        <input type="hidden" {...apptForm.register("preferredSlot")} />
+                        <div className="flex flex-wrap gap-2">
+                          {TIME_SLOTS.map((slot) => {
+                            const active = selectedSlot === slot;
+                            return (
+                              <button
+                                key={slot}
+                                type="button"
+                                onClick={() => apptForm.setValue("preferredSlot", slot, { shouldValidate: true })}
+                                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                  active
+                                    ? "border-[#111418] bg-[#111418] text-white shadow-xs"
+                                    : "border-[#CBD4E0] bg-white text-[#374151] hover:border-[#111418]"
+                                }`}
+                              >
+                                {slot}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                      <div className="sm:col-span-2 pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <div className="sm:col-span-2 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <p className="text-xs text-[#6B7280]">
                           Confirmed directly by Fashion Villa reception desk.
                         </p>
@@ -956,16 +1260,19 @@ export default function PublicHomePage() {
                   )}
                 </div>
 
-                <div className="mt-5 pt-4 border-t border-[#E5E7EB] grid grid-cols-3 gap-3 text-center sm:text-left">
+                <div className="relative z-10 mt-5 pt-4 border-t border-[#DCE3EC] grid grid-cols-3 gap-3 text-center sm:text-left">
                   <div>
+                    <span className="mx-auto sm:mx-0 mb-1.5 block h-0.5 w-6 rounded-full bg-[#A12335]/75" />
                     <p className="text-xs font-semibold text-[#111418]">Zero Wait</p>
                     <p className="text-[11px] text-[#6B7280]">Reserved fitting slot</p>
                   </div>
                   <div>
+                    <span className="mx-auto sm:mx-0 mb-1.5 block h-0.5 w-6 rounded-full bg-[#1E3246]/75" />
                     <p className="text-xs font-semibold text-[#111418]">Master Cutter</p>
                     <p className="text-[11px] text-[#6B7280]">Exact body sizing</p>
                   </div>
                   <div>
+                    <span className="mx-auto sm:mx-0 mb-1.5 block h-0.5 w-6 rounded-full bg-[#145A3E]/75" />
                     <p className="text-xs font-semibold text-[#111418]">Trial Check</p>
                     <p className="text-[11px] text-[#6B7280]">Free fit adjustment</p>
                   </div>
@@ -973,8 +1280,28 @@ export default function PublicHomePage() {
               </div>
 
               {/* Quick Enquiry Card */}
-              <div id="enquiry" className="scroll-mt-20 lg:col-span-5 bg-[#FAFAFA] rounded-2xl border border-[#E5E7EB] p-6 sm:p-7 flex flex-col justify-between">
-                <div>
+              <div id="enquiry" className="relative scroll-mt-20 lg:col-span-5 overflow-hidden rounded-2xl border border-[#DCE3EC] bg-gradient-to-br from-white via-[#FAFBFD] to-[#F4F6FA] p-6 sm:p-7 flex flex-col justify-between shadow-[0_14px_34px_-18px_rgba(17,20,24,0.14)]">
+                <svg
+                  viewBox="0 0 460 440"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full text-[#A12335]"
+                >
+                  <rect
+                    x="330"
+                    y="-30"
+                    width="150"
+                    height="150"
+                    rx="28"
+                    transform="rotate(20 330 -30)"
+                    fill="currentColor"
+                    fillOpacity="0.04"
+                  />
+                  <circle cx="430" cy="400" r="115" fill="#1E3246" fillOpacity="0.04" />
+                  <circle cx="430" cy="400" r="76" stroke="#1E3246" strokeOpacity="0.08" strokeWidth="1.25" />
+                </svg>
+
+                <div className="relative z-10">
                   <div className="pb-4 mb-5 border-b border-[#E5E7EB]">
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A12335]">
                       Contact Desk
@@ -984,48 +1311,149 @@ export default function PublicHomePage() {
                     </h2>
                   </div>
 
-                  {enqSuccess ? (
-                    <div className="rounded-xl border border-[#D1D5DB] bg-white p-5 text-sm">
-                      <p className="font-semibold">Enquiry sent to Fashion Villa!</p>
-                      <p className="mt-1 text-xs text-[#6B7280]">Our team will contact you shortly.</p>
-                      <Button variant="outline" size="sm" className="mt-3" onClick={() => setEnqSuccess(false)}>
-                        Send Another
+                  {enqReceipt ? (
+                    <div className="rounded-xl border border-[#145A3E]/30 bg-[#F2FAF6] p-5 text-sm space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#145A3E]" />
+                          <div>
+                            <p className="font-semibold text-[#111418]">Enquiry Sent to Fashion Villa</p>
+                            <p className="mt-0.5 text-xs text-[#4B5563]">
+                              Topic: <strong>{enqReceipt.subject}</strong>. Our desk will reply shortly.
+                            </p>
+                          </div>
+                        </div>
+                        <span className="rounded-md bg-white border border-[#145A3E]/30 px-2 py-0.5 font-mono-tech text-[11px] font-bold text-[#145A3E]">
+                          {enqReceipt.referenceCode}
+                        </span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setEnqReceipt(null);
+                          setEnqServerError(null);
+                        }}
+                      >
+                        Send Another Enquiry
                       </Button>
                     </div>
                   ) : (
-                    <form onSubmit={onSendEnquiry} className="space-y-3.5">
+                    <form onSubmit={onSendEnquiry} noValidate className="space-y-3.5">
+                      {enqServerError && (
+                        <div className="rounded-xl border border-[#A12335]/35 bg-[#FBECEF] px-3.5 py-2.5 text-xs font-medium text-[#A12335]">
+                          {enqServerError}
+                        </div>
+                      )}
                       <div>
-                        <label htmlFor="enq-name" className="block text-xs font-medium text-[#374151] mb-1">
+                        <label htmlFor="enq-name" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Your Name *
                         </label>
-                        <Input id="enq-name" {...enqForm.register("name")} placeholder="Vikram Singh" />
+                        <Input
+                          id="enq-name"
+                          autoComplete="name"
+                          aria-invalid={Boolean(enqForm.formState.errors.name)}
+                          {...enqForm.register("name")}
+                          placeholder="e.g. Vikram Singh"
+                          className="bg-white"
+                        />
                         {enqForm.formState.errors.name && (
                           <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.name.message}</p>
                         )}
                       </div>
-                      <div>
-                        <label htmlFor="enq-phone" className="block text-xs font-medium text-[#374151] mb-1">
-                          Phone *
-                        </label>
-                        <Input id="enq-phone" type="tel" {...enqForm.register("phone")} placeholder="9829011223" />
-                        {enqForm.formState.errors.phone && (
-                          <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.phone.message}</p>
-                        )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="enq-phone" className="block text-xs font-semibold text-[#374151] mb-1.5">
+                            Mobile Number *
+                          </label>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 border-r border-[#DCE3EC] pr-2 text-xs font-semibold text-[#5B626E]">
+                              +91
+                            </span>
+                            <Input
+                              id="enq-phone"
+                              type="tel"
+                              inputMode="numeric"
+                              autoComplete="tel"
+                              maxLength={10}
+                              aria-invalid={Boolean(enqForm.formState.errors.phone)}
+                              {...enqForm.register("phone", {
+                                onChange: (e) => {
+                                  e.target.value = cleanPhoneInput(e.target.value);
+                                },
+                              })}
+                              placeholder="9829011223"
+                              className="bg-white pl-12"
+                            />
+                          </div>
+                          {enqForm.formState.errors.phone && (
+                            <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.phone.message}</p>
+                          )}
+                        </div>
+                        <div>
+                          <label htmlFor="enq-email" className="block text-xs font-semibold text-[#374151] mb-1.5">
+                            Email (Optional)
+                          </label>
+                          <Input
+                            id="enq-email"
+                            type="email"
+                            autoComplete="email"
+                            aria-invalid={Boolean(enqForm.formState.errors.email)}
+                            {...enqForm.register("email")}
+                            placeholder="you@example.com"
+                            className="bg-white"
+                          />
+                          {enqForm.formState.errors.email && (
+                            <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.email.message}</p>
+                          )}
+                        </div>
                       </div>
                       <div>
-                        <label htmlFor="enq-sub" className="block text-xs font-medium text-[#374151] mb-1">
+                        <label htmlFor="enq-sub" className="block text-xs font-semibold text-[#374151] mb-1.5">
                           Subject *
                         </label>
-                        <Input id="enq-sub" {...enqForm.register("subject")} placeholder="Wedding suits & kurtas" />
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {ENQUIRY_TOPICS.map((topic) => (
+                            <button
+                              key={topic}
+                              type="button"
+                              onClick={() => enqForm.setValue("subject", topic, { shouldValidate: true })}
+                              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                                enqSubjectVal === topic
+                                  ? "border-[#111418] bg-[#111418] text-white"
+                                  : "border-[#DCE3EC] bg-white text-[#4B5563] hover:border-[#111418]"
+                              }`}
+                            >
+                              {topic}
+                            </button>
+                          ))}
+                        </div>
+                        <Input
+                          id="enq-sub"
+                          aria-invalid={Boolean(enqForm.formState.errors.subject)}
+                          {...enqForm.register("subject")}
+                          placeholder="Wedding suits & kurtas"
+                          className="bg-white"
+                        />
                         {enqForm.formState.errors.subject && (
                           <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.subject.message}</p>
                         )}
                       </div>
                       <div>
-                        <label htmlFor="enq-msg" className="block text-xs font-medium text-[#374151] mb-1">
-                          Message *
-                        </label>
-                        <Textarea id="enq-msg" {...enqForm.register("message")} placeholder="Share garment count & event date…" />
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label htmlFor="enq-msg" className="block text-xs font-semibold text-[#374151]">
+                            Message *
+                          </label>
+                          <span className="text-[11px] tabular-nums text-[#6B7280]">{enqMessageVal.length}/1000</span>
+                        </div>
+                        <Textarea
+                          id="enq-msg"
+                          maxLength={1000}
+                          aria-invalid={Boolean(enqForm.formState.errors.message)}
+                          {...enqForm.register("message")}
+                          placeholder="Share garment count, preferred delivery date, or cloth questions…"
+                          className="bg-white"
+                        />
                         {enqForm.formState.errors.message && (
                           <p className="mt-1 text-xs text-[#A12335]">{enqForm.formState.errors.message.message}</p>
                         )}
@@ -1041,6 +1469,19 @@ export default function PublicHomePage() {
                       </Button>
                     </form>
                   )}
+                </div>
+
+                <div className="relative z-10 mt-5 pt-4 border-t border-[#DCE3EC] grid grid-cols-2 gap-3 text-center sm:text-left">
+                  <div>
+                    <span className="mx-auto sm:mx-0 mb-1.5 block h-0.5 w-6 rounded-full bg-[#A12335]/75" />
+                    <p className="text-xs font-semibold text-[#111418]">Direct Desk</p>
+                    <p className="text-[11px] text-[#6B7280]">Handled by studio staff</p>
+                  </div>
+                  <div>
+                    <span className="mx-auto sm:mx-0 mb-1.5 block h-0.5 w-6 rounded-full bg-[#1E3246]/75" />
+                    <p className="text-xs font-semibold text-[#111418]">Group Bookings</p>
+                    <p className="text-[11px] text-[#6B7280]">Wedding &amp; family estimates</p>
+                  </div>
                 </div>
               </div>
             </div>

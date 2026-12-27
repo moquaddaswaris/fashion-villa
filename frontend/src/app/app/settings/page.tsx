@@ -379,30 +379,6 @@ export default function SettingsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <div className="rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] p-3">
-                  <label className="mb-1 block text-xs font-semibold text-[#111418]">
-                    Default Cutting Master (New Orders)
-                  </label>
-                  <Select
-                    value={defaultCuttingMasterId}
-                    disabled={!isOwner}
-                    onChange={(e) => setDefaultCuttingMasterId(e.target.value)}
-                  >
-                    <option value="">All Active Cutting Masters (Shared Queue)</option>
-                    {cuttingMasters.map((cm) => (
-                      <option key={cm.id} value={cm.id}>
-                        {cm.name}
-                        {cm.specialty ? ` • ${cm.specialty}` : ` • ${cm.phone}`}
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="mt-1.5 text-xs text-[#5B626E]">
-                    {cuttingMasters.length === 0
-                      ? "No active Cutting Master accounts found yet. Add one under Staff to pick a default."
-                      : "New orders go automatically to this Cutting Master before moving to the Tailor."}
-                  </p>
-                </div>
-
                 <label className="flex items-start gap-3 rounded-lg border border-[#DCE3EC] p-3 cursor-pointer">
                   <input
                     type="checkbox"

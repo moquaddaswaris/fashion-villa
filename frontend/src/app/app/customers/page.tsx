@@ -208,7 +208,20 @@ export default function CustomersPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="c-phone" className="mb-1 block text-sm font-medium">Mobile Number *</label>
-              <Input id="c-phone" inputMode="tel" {...form.register("phone")} placeholder="9829012345" />
+              <Input
+                id="c-phone"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                {...form.register("phone", {
+                  onChange: (e) => {
+                    let d = e.target.value.replace(/\D/g, "");
+                    if (d.length > 10 && d.startsWith("91")) d = d.slice(2);
+                    e.target.value = d.slice(0, 10);
+                  },
+                })}
+                placeholder="9829012345"
+              />
               {form.formState.errors.phone && (
                 <p className="mt-1 text-xs text-[#A12335]">{form.formState.errors.phone.message}</p>
               )}

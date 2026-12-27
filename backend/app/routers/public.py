@@ -1,3 +1,4 @@
+from datetime import date, datetime, timedelta, timezone
 import re
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -5,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.cache import app_cache
 from app.core.constants import MEASUREMENT_TEMPLATES, STAGE_META, compute_ledger_summary
 from app.core.database import get_db
+from app.core.phone import phone_lookup_variants, validate_indian_phone
 from app.models.models import Appointment, Customer, Enquiry, Order, ShopSettings
 from app.schemas.schemas import PublicAppointmentCreate, PublicEnquiryCreate
 from app.services.notifications import dispatch_email_task
@@ -60,18 +62,48 @@ def create_public_appointment(
             status_code=403,
             detail="Online appointment booking is currently paused. Please call the studio directly.",
         )
-    phone = payload.phone.strip()
+
+    phone = validate_indian_phone(payload.phone)
+    try:
+        target_date = date.fromisoformat(payload.preferredDate)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Enter a valid preferred date (YYYY-MM-DD).")
+
+    today_ist = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date()
+    if target_date < today_ist:
+        raise HTTPException(status_code=400, detail="Please choose today or a future date for your fitting.")
+    if target_date > today_ist + timedelta(days=90):
+        raise HTTPException(status_code=400, detail="Appointments can be scheduled up to 90 days in advance.")
+
+    duplicate = (
+        db.query(Appointment)
+        .filter(
+            Appointment.phone.in_(phone_lookup_variants(phone)),
+            Appointment.preferred_date == payload.preferredDate,
+            Appointment.preferred_slot == payload.preferredSlot,
+            Appointment.status == "PENDING",
+        )
+        .first()
+    )
+    if duplicate:
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a pending fitting request for this date and time slot.",
+        )
+
     existing_customer = (
-        db.query(Customer).filter(Customer.phone == phone, Customer.is_archived == False).first()  # noqa: E712
+        db.query(Customer)
+        .filter(Customer.phone.in_(phone_lookup_variants(phone)), Customer.is_archived == False)  # noqa: E712
+        .first()
     )
     appt = Appointment(
-        customer_name=payload.customerName.strip(),
+        customer_name=payload.customerName,
         phone=phone,
-        email=payload.email.strip() if payload.email else None,
+        email=payload.email,
         preferred_date=payload.preferredDate,
         preferred_slot=payload.preferredSlot,
         service_type=payload.serviceType,
-        notes=payload.notes.strip() if payload.notes else None,
+        notes=payload.notes,
         linked_customer_id=existing_customer.id if existing_customer else None,
     )
     db.add(appt)
@@ -88,7 +120,15 @@ def create_public_appointment(
             f"Namaste {appt.customer_name},\n\nFashion Villa received your fitting appointment request for {appt.preferred_date} ({appt.preferred_slot}).\nWe will confirm your slot shortly.\n\nWarm regards,\nFashion Villa Atelier",
         )
 
-    return {"id": appt.id, "message": "Appointment request received by Fashion Villa"}
+    return {
+        "id": appt.id,
+        "referenceCode": f"APT-{appt.id[:6].upper()}",
+        "preferredDate": appt.preferred_date,
+        "preferredSlot": appt.preferred_slot,
+        "serviceType": appt.service_type,
+        "linkedCustomer": bool(existing_customer),
+        "message": "Appointment request received by Fashion Villa",
+    }
 
 
 @router.post("/enquiries", status_code=201)
@@ -97,16 +137,18 @@ def create_public_enquiry(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    phone = payload.phone.strip()
+    phone = validate_indian_phone(payload.phone)
     existing_customer = (
-        db.query(Customer).filter(Customer.phone == phone, Customer.is_archived == False).first()  # noqa: E712
+        db.query(Customer)
+        .filter(Customer.phone.in_(phone_lookup_variants(phone)), Customer.is_archived == False)  # noqa: E712
+        .first()
     )
     enq = Enquiry(
-        name=payload.name.strip(),
+        name=payload.name,
         phone=phone,
-        email=payload.email.strip() if payload.email else None,
-        subject=payload.subject.strip(),
-        message=payload.message.strip(),
+        email=payload.email,
+        subject=payload.subject,
+        message=payload.message,
         linked_customer_id=existing_customer.id if existing_customer else None,
     )
     db.add(enq)
@@ -123,7 +165,12 @@ def create_public_enquiry(
             f"Namaste {enq.name},\n\nThank you for contacting Fashion Villa. Our desk has received your enquiry and will reply shortly.\n\nWarm regards,\nFashion Villa Atelier",
         )
 
-    return {"id": enq.id, "message": "Enquiry sent to Fashion Villa desk"}
+    return {
+        "id": enq.id,
+        "referenceCode": f"ENQ-{enq.id[:6].upper()}",
+        "linkedCustomer": bool(existing_customer),
+        "message": "Enquiry sent to Fashion Villa desk",
+    }
 
 
 @router.get("/track/{order_number}")

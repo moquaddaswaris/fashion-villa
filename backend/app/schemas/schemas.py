@@ -1,5 +1,6 @@
+import re
 from typing import Dict, List, Literal, Optional, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LoginRequest(BaseModel):
@@ -22,20 +23,66 @@ class ChangePasswordRequest(BaseModel):
 
 class PublicAppointmentCreate(BaseModel):
     customerName: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=8, max_length=20)
-    email: Optional[str] = None
-    preferredDate: str = Field(min_length=4)
-    preferredSlot: str = Field(min_length=2)
-    serviceType: str = Field(min_length=2)
+    phone: str = Field(min_length=10, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=160)
+    preferredDate: str = Field(min_length=10, max_length=10)
+    preferredSlot: str = Field(min_length=2, max_length=40)
+    serviceType: Literal["SUIT", "BLAZER", "SHIRT", "TROUSERS", "KURTA", "CUSTOM"]
     notes: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("customerName", "phone", "preferredDate", "preferredSlot", "serviceType", mode="before")
+    @classmethod
+    def _strip_required_str(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("email", "notes", mode="before")
+    @classmethod
+    def _clean_optional_str(cls, v):
+        if isinstance(v, str):
+            trimmed = v.strip()
+            return trimmed or None
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def _validate_optional_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        lowered = v.lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", lowered):
+            raise ValueError("Enter a valid email address")
+        return lowered
 
 
 class PublicEnquiryCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=8, max_length=20)
-    email: Optional[str] = None
+    phone: str = Field(min_length=10, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=160)
     subject: str = Field(min_length=2, max_length=160)
     message: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("name", "phone", "subject", "message", mode="before")
+    @classmethod
+    def _strip_required_str(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _clean_optional_email(cls, v):
+        if isinstance(v, str):
+            trimmed = v.strip()
+            return trimmed or None
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def _validate_optional_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        lowered = v.lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", lowered):
+            raise ValueError("Enter a valid email address")
+        return lowered
 
 
 class CustomerCreate(BaseModel):

@@ -243,10 +243,11 @@ export default function StaffPage() {
               <Input
                 type="tel"
                 inputMode="numeric"
+                maxLength={10}
                 value={phone}
                 onChange={(e) => {
                   setPhoneError("");
-                  setPhone(e.target.value);
+                  setPhone(normalizeIndianPhone(e.target.value).slice(0, 10));
                 }}
                 placeholder="9876543210"
                 required

@@ -300,9 +300,15 @@ function NewOrderInner() {
               <Input
                 id="cust-phone"
                 type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="Enter mobile number to auto-fetch"
+                onChange={(e) => {
+                  let d = e.target.value.replace(/\D/g, "");
+                  if (d.length > 10 && d.startsWith("91")) d = d.slice(2);
+                  setCustomerPhone(d.slice(0, 10));
+                }}
+                placeholder="Enter 10-digit mobile number"
                 required
               />
             </div>
